@@ -741,3 +741,29 @@ revoke execute on function public.srv_pergunta_usar(text,uuid,text) from public,
 revoke execute on function public.srv_pergunta_salvar(text,uuid,jsonb) from public, authenticated;
 grant execute on function public.srv_pergunta_usar(text,uuid,text) to anon;
 grant execute on function public.srv_pergunta_salvar(text,uuid,jsonb) to anon;
+
+-- v1.6.9 (etapa 1) — cofrinhos com rendimento automático e índices do Banco Central
+alter table public.investimentos
+  add column if not exists cofrinho   boolean not null default false,
+  add column if not exists indexador  text check (indexador in ('CDI','SELIC','IPCA','PRE')),
+  add column if not exists percentual numeric(9,4),          -- CDI/Selic: % do índice · PRE: taxa % a.a. · IPCA: spread % a.a.
+  add column if not exists dias_uteis boolean not null default true,
+  add column if not exists cobra_ir   boolean not null default true,
+  add column if not exists cobra_iof  boolean not null default true,
+  add column if not exists saldo_base text not null default 'bruto' check (saldo_base in ('bruto','liquido')),
+  add column if not exists meta       numeric(14,2);
+alter table public.investimentos_historico
+  add column if not exists tipo text check (tipo in ('aporte','resgate','saldo'));
+create table if not exists public.indices_bcb (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  serie   text not null check (serie in ('CDI','SELIC','IPCA')),
+  data    date not null,
+  valor   numeric(14,8) not null,          -- CDI/Selic: % ao dia · IPCA: % no mês (data = 1º dia do mês)
+  primary key (user_id, serie, data)
+);
+alter table public.indices_bcb enable row level security;
+drop policy if exists indices_bcb_dono on public.indices_bcb;
+create policy indices_bcb_dono on public.indices_bcb for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+revoke all on public.indices_bcb from anon, public;
+grant select, insert, update, delete on public.indices_bcb to authenticated;

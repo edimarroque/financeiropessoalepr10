@@ -18,6 +18,7 @@ import * as integracoes from './views/integracoes.js';
 import * as relatorio from './views/relatorio.js';
 import { registrarPatrimonio } from './servicos/patrimonio.js';
 import { atualizarCotacao } from './servicos/cotacao.js';
+import { atualizarIndices } from './servicos/indices.js';
 import { abrirFormLancamento } from './views/form-lancamento.js';
 import { avatarHTML, abrirPerfil } from './views/mais.js';
 import { nomeUsuario } from './state.js';
@@ -255,7 +256,9 @@ async function aoLogar(session, inicial = false) {
     carregarDoPerfil();
     await sincronizarRecorrentes().catch((e) => console.warn(e));
     if (S.contas.some((c) => c.moeda === 'USD') || S.investimentos.some((i) => i.moeda === 'USD')) await atualizarCotacao().catch(() => {});
-    registrarPatrimonio().catch((e) => console.warn(e));
+    // índices do Banco Central (CDI/Selic/IPCA) para os cofrinhos com rendimento automático — em segundo plano
+    atualizarIndices().then((n) => { if (n && /patrimonio/.test(location.hash)) desenhar(); }).catch((e) => console.warn('índices', e.message))
+      .finally(() => registrarPatrimonio().catch((e) => console.warn(e)));
     if (!iniciado || S.user?.id !== session.user.id) return; // saiu enquanto carregava
     montarCasca();
     desenhar();

@@ -1,6 +1,21 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.9', data: '2026-11-30', titulo: 'Investimentos: cofrinhos que rendem sozinhos',
+    novidades: [
+      '🐷 Cofrinhos e caixinhas de qualquer instituição (Mercado Pago, Nubank, PicPay, Inter…): em Patrimônio → Investimentos, botão “+ Cofrinho” com nome, instituição, meta (barra de progresso) e o primeiro aporte com a data.',
+      '🤖 Rendimento automático pela regra da instituição: rende pelo CDI, Selic, IPCA+ ou prefixado, com o % do índice; só em dias úteis (sem feriados nacionais) ou todo dia; IR regressivo (22,5% → 15%) e IOF nos 30 primeiros dias; saldo bruto ou líquido como a instituição mostra. Vale também para CDB e outros de renda fixa (marque “Calcular o rendimento sozinho”).',
+      '📅 Cada aporte e resgate tem a própria data: o aporte rende a partir do dia útil seguinte e tem a própria faixa de IR/IOF; o resgate sai dos aportes mais antigos primeiro.',
+      '🏦 CDI, Selic e IPCA oficiais do Banco Central (SGS, grátis, sem IA), guardados no banco do app e atualizados sozinhos ao abrir (botão “atualizar índices” para forçar). Dia ainda sem índice publicado usa o último conhecido, marcado como “estimado”.',
+      '📈 Rendimento estimado do dia: cada cofrinho mostra o valor aproximado de hoje e “+R$ x hoje”; no topo, quanto os automáticos renderam hoje e no mês. O valor entra no patrimônio.',
+      '🧮 “Ver cálculo” (botão 🧮): dia a dia com saldo, índice do dia, rendeu estimado × real e diferença, além de IOF/IR se resgatar hoje e o valor líquido.',
+      '✅ Saldo real (botão 🔄): informe o saldo que aparece na instituição. A diferença vira rendimento real, distribuído pelos dias úteis desde a conferência anterior, e o cálculo segue a partir do saldo real. Se o real indicar outro % (ex.: 102% do CDI em vez de 100%), o app pergunta se quer ajustar — só muda com a sua confirmação.',
+    ],
+    correcoes: [
+      'Nenhum dado já gravado foi alterado: as tabelas de investimentos só ganharam campos novos (regra, meta, tipo do movimento).',
+    ],
+  },
+  {
     versao: '1.6.8', data: '2026-11-28', titulo: 'Modo privacidade e bot que aprende',
     novidades: [
       '🙈 Modo privacidade: botão de olho no topo de cada tela oculta todos os valores (aparecem como R$ ***), também nos gráficos e na prévia do Relatório. Toque de novo para mostrar. A escolha fica guardada neste aparelho. O PDF impresso ou salvo no Drive continua com os valores.',
@@ -212,6 +227,9 @@ export const VERSOES = [
 ];
 
 export const PROXIMAS = [
-  '⏭️ v1.6.9: lançamentos manuais/Telegram “a confirmar” até aparecerem no extrato (sem duplicar) e aviso ao importar arquivo de antes de 30/09/2026 (período da planilha migrada).',
+  '⏭️ v1.6.9 (continuação): atualizar caixinha pelo Telegram ou print (Gemini, com prévia), Tesouro Direto e dólar PTAX da Nomad; página Investimentos separada com filtros, rendimento × CDI e “Onde está meu dinheiro”; rendimentos como receita; reconhecer PIC e aplicações nos extratos; Rico/XP pela B3, fundos/previdência por PDF e conferência de caixa mensal.',
+  '⏭️ v1.6.10: data de corte da planilha migrada (até 30/09/2026), importar print/foto de extrato ou fatura pelo app e lançamentos manuais/Telegram “a confirmar” até aparecerem no extrato.',
+  '⏭️ v1.6.11: checklist semanal de importações por conta/cartão/investimento, Drive sem cópias “(2)” e tela Histórico de importações.',
+  '⏭️ v1.6.12: alerta de cheque especial no Telegram, atualização ao vivo, botão “É necessário para mim” e painel “Onde estou perdendo dinheiro”.',
   '💡 Continue anotando ideias no campo “Sugestões de melhorias” acima — cada item vira uma versão nova.',
 ];

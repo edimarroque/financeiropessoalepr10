@@ -3,11 +3,13 @@ import * as db from '../db.js';
 import { S } from '../state.js';
 import { saldoConta, hoje, mesDe, montar, partes, arred, somarMesRef } from '../calc.js';
 import { emReais } from './cotacao.js';
+import { automatico, valorAuto } from './indices.js';
 
 export const saldoContaBRL = (c, ate = hoje()) => emReais(saldoConta(c, S.lancs, ate), c.moeda);
 
 /** Valor de um investimento numa data (pelo histórico; sem histórico, o valor atual se já existia) */
-function valorInvEm(inv, ate) {
+export function valorInvEm(inv, ate = hoje()) {
+  if (automatico(inv)) return valorAuto(inv, ate);
   const h = S.invHist.filter((x) => x.investimento_id === inv.id && x.data <= ate).sort((a, b) => a.data.localeCompare(b.data));
   if (h.length) return Number(h[h.length - 1].valor_atual);
   if (inv.atualizado_em <= ate || (inv.created_at || '').slice(0, 10) <= ate) return Number(inv.valor_atual);
@@ -16,7 +18,7 @@ function valorInvEm(inv, ate) {
 
 export function composicao(ate = hoje()) {
   const contas = arred(S.contas.filter((c) => c.ativo).reduce((s, c) => s + saldoContaBRL(c, ate), 0));
-  const investimentos = arred(S.investimentos.filter((i) => i.ativo).reduce((s, i) => s + emReais(ate === hoje() ? i.valor_atual : valorInvEm(i, ate), i.moeda), 0));
+  const investimentos = arred(S.investimentos.filter((i) => i.ativo).reduce((s, i) => s + emReais(ate === hoje() && !automatico(i) ? i.valor_atual : valorInvEm(i, ate), i.moeda), 0));
   const aReceber = arred(S.dividas.filter((d) => d.ativo && d.direcao === 'me_devem').reduce((s, d) => s + Number(d.saldo), 0));
   const dividas = arred(S.dividas.filter((d) => d.ativo && d.direcao === 'devo').reduce((s, d) => s + Number(d.saldo), 0));
   return { contas, investimentos, aReceber, dividas, total: arred(contas + investimentos + aReceber - dividas) };

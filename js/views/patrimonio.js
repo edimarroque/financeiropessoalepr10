@@ -4,7 +4,9 @@ import { S, recarregarExtras, recarregarLancamentos, nomeCategoria } from '../st
 import { hoje, fmtData, arred, progressoMeta, mesesParaQuitar, projecaoSaldo, nomeMes, partes, MESES_CURTOS, montar, mesDe } from '../calc.js';
 import { esc, brl, pct, numero, modal, toast, confirmar, comCarregando, barra } from '../ui.js';
 import { barras, rosca, PALETA } from '../components/graficos.js';
-import { composicao, saldoContaBRL, registrarPatrimonio } from '../servicos/patrimonio.js';
+import { composicao, saldoContaBRL, registrarPatrimonio, valorInvEm } from '../servicos/patrimonio.js';
+import { automatico, calcularInv, atualizarIndices, ultimosIndices } from '../servicos/indices.js';
+import { descreverRegra, NOMES_INDEXADOR } from '../rendimento.js';
 import { emReais, moedaFmt, cotacaoUSD } from '../servicos/cotacao.js';
 import { abrirEmojis, CORES } from '../components/visual.js';
 
@@ -13,7 +15,7 @@ let horizonte = 6;
 
 const CLASSES = { renda_fixa: ['🏦', 'Renda fixa'], renda_variavel: ['📈', 'Renda variável'], cripto: ['🪙', 'Cripto'], previdencia: ['🛡️', 'Previdência'], outro: ['💼', 'Outros'] };
 const SUBTIPOS = {
-  renda_fixa: ['CDB', 'Tesouro Selic', 'Tesouro IPCA+', 'Tesouro Prefixado', 'LCI', 'LCA', 'CRI/CRA', 'Debênture', 'Poupança', 'Conta remunerada', 'Fundo RF'],
+  renda_fixa: ['Cofrinho/Caixinha', 'CDB', 'Tesouro Selic', 'Tesouro IPCA+', 'Tesouro Prefixado', 'LCI', 'LCA', 'CRI/CRA', 'Debênture', 'Poupança', 'Conta remunerada', 'Fundo RF'],
   renda_variavel: ['Ações', 'FII', 'ETF', 'BDR', 'Stocks (EUA)', 'REIT', 'Fundo de ações'],
   cripto: ['Bitcoin', 'Ethereum', 'Stablecoin', 'Outra cripto'], previdencia: ['PGBL', 'VGBL'], outro: ['Outro'],
 };
@@ -47,7 +49,7 @@ function visao(el) {
   const ant = hist.length > 1 ? hist[hist.length - 2] : null;
   const varMes = ant ? c.total - Number(ant.total) : null;
   const bens = [{ nome: 'Contas', valor: Math.max(0, c.contas), cor: '#6366f1' }, { nome: 'Investimentos', valor: c.investimentos, cor: '#10b981' }, { nome: 'A receber', valor: c.aReceber, cor: '#f59e0b' }].filter((x) => x.valor > 0);
-  const porClasse = Object.entries(CLASSES).map(([k, [ic, nome]], i) => ({ nome: `${ic} ${nome}`, valor: S.investimentos.filter((x) => x.ativo && x.classe === k).reduce((s, x) => s + emReais(x.valor_atual, x.moeda), 0), cor: PALETA[i] })).filter((x) => x.valor > 0);
+  const porClasse = Object.entries(CLASSES).map(([k, [ic, nome]], i) => ({ nome: `${ic} ${nome}`, valor: S.investimentos.filter((x) => x.ativo && x.classe === k).reduce((s, x) => s + emReais(valorInvEm(x), x.moeda), 0), cor: PALETA[i] })).filter((x) => x.valor > 0);
   el.innerHTML = `
     <section class="kpis">
       <div class="kpi kpi-saldo"><small>Patrimônio líquido</small><b class="${c.total >= 0 ? '' : 'neg'}">${brl(c.total)}</b><span>${varMes === null ? 'primeiro registro' : `${varMes >= 0 ? '▲' : '▼'} ${brl(Math.abs(varMes))} vs. mês anterior`}</span></div>
@@ -188,75 +190,149 @@ function formMovMeta(m, sinal, rerender) {
 }
 
 // =====================================================================
-// Investimentos
+// Investimentos (v1.6.9: cofrinhos com rendimento automático pela regra da instituição)
 // =====================================================================
+const INSTITUICOES = ['Mercado Pago', 'Nubank', 'PicPay', 'Inter', 'Itaú', 'PagBank', 'C6 Bank', 'Banco do Brasil', 'Caixa', 'Bradesco', 'Santander', 'Sicoob', 'XP', 'Rico', 'Nomad'];
+const sinalBrl = (v) => `${v >= 0 ? '+' : ''}${brl(v)}`;
+const num2 = (v, c = 2) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+const ultimaConferencia = (i) => S.invHist.filter((h) => h.investimento_id === i.id && h.tipo === 'saldo').sort((a, b) => b.data.localeCompare(a.data))[0] || null;
+function textoIndice(inv, d) {
+  if (inv.indexador === 'PRE') return `${num2(inv.percentual)}% a.a.`;
+  if (d.indice == null) return '—';
+  const nome = inv.indexador === 'IPCA' ? 'IPCA mês' : NOMES_INDEXADOR[inv.indexador];
+  return `${nome} ${num2(d.indice, inv.indexador === 'IPCA' ? 2 : 4)}%${d.indiceEstimado ? ' <small class="pill pill-amarela">estimado</small>' : ''}`;
+}
+
 function investimentos(el, rerender) {
   const ativos = S.investimentos.filter((i) => i.ativo);
-  const tot = ativos.reduce((s, i) => s + emReais(i.valor_atual, i.moeda), 0), apl = ativos.reduce((s, i) => s + emReais(i.valor_aplicado, i.moeda), 0);
+  const calc = new Map(ativos.filter(automatico).map((i) => [i.id, calcularInv(i)]));
+  const atual = (i) => (automatico(i) ? valorInvEm(i) : Number(i.valor_atual));
+  const aplicado = (i) => (automatico(i) ? calc.get(i.id).principal : Number(i.valor_aplicado));
+  const tot = ativos.reduce((s, i) => s + emReais(atual(i), i.moeda), 0), apl = ativos.reduce((s, i) => s + emReais(aplicado(i), i.moeda), 0);
   const ganho = tot - apl;
+  const hojeAuto = [...calc.values()].reduce((s, r) => s + r.rendHoje, 0), mesAuto = [...calc.values()].reduce((s, r) => s + r.rendMes, 0);
+  const ult = ultimosIndices();
   el.innerHTML = `
-    <div class="cab-lista"><p class="dica">Cadastre suas aplicações e atualize o valor de vez em quando (ex.: 1x por mês). O app guarda o histórico e soma no patrimônio.</p>
-      <button class="btn btn-primario" data-novo>+ Investimento</button></div>
+    <div class="cab-lista"><p class="dica">Cofrinhos/caixinhas rendem sozinhos pela regra da instituição (índices oficiais do Banco Central). Os demais: atualize o valor de vez em quando.</p>
+      <div class="acoes-linha"><button class="btn" data-cofrinho>+ Cofrinho</button><button class="btn btn-primario" data-novo>+ Investimento</button></div></div>
     <div class="resumo-linha"><div><small>Valor atual</small><b>${brl(tot)}</b></div><div><small>Aplicado</small><b>${brl(apl)}</b></div>
       <div><small>Rendimento</small><b class="${ganho >= 0 ? 'pos' : 'neg'}">${brl(ganho)}</b></div><div><small>Rentab. total</small><b class="${ganho >= 0 ? 'pos' : 'neg'}">${apl ? (ganho / apl * 100).toFixed(2).replace('.', ',') + '%' : '—'}</b></div></div>
+    ${calc.size ? `<p class="dica" data-indices>🤖 Rendimento estimado dos automáticos: <b class="${hojeAuto >= 0 ? 'pos' : 'neg'}">${sinalBrl(hojeAuto)}</b> hoje · <b class="${mesAuto >= 0 ? 'pos' : 'neg'}">${sinalBrl(mesAuto)}</b> no mês.
+      Índices do Banco Central: ${ult.CDI ? `CDI ${num2(ult.CDI.valor, 4)}% ao dia (${fmtData(ult.CDI.data)})` : 'CDI ainda não carregado'}${ult.SELIC ? ` · Selic ${num2(ult.SELIC.valor, 4)}% ao dia` : ''}${ult.IPCA ? ` · IPCA ${num2(ult.IPCA.valor)}% (${nomeMes(Number(ult.IPCA.data.slice(5, 7)))})` : ''}
+      <button class="btn-link" data-atualizar-indices>atualizar índices</button></p>` : ''}
     ${Object.entries(CLASSES).map(([k, [ic, nome]]) => {
       const lista = ativos.filter((i) => i.classe === k);
       if (!lista.length) return '';
-      const st = lista.reduce((s, i) => s + emReais(i.valor_atual, i.moeda), 0);
+      const st = lista.reduce((s, i) => s + emReais(atual(i), i.moeda), 0);
       return `<section class="cartao-bloco"><div class="cab-lista"><h2>${ic} ${nome}</h2><span class="pill">${brl(st)} · ${tot ? pct(st / tot) : '—'}</span></div>
         <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Aplicação</th><th class="num">Atual</th><th class="num opc">Aplicado</th><th class="num">Rend.</th><th></th></tr></thead><tbody>
-        ${lista.map((i) => { const g = Number(i.valor_atual) - Number(i.valor_aplicado); const pr = Number(i.valor_aplicado) ? g / Number(i.valor_aplicado) : 0;
-          return `<tr><td><b>${esc(i.nome)}</b><br><small>${esc([i.subtipo, i.instituicao, i.rentabilidade].filter(Boolean).join(' · '))}${i.vencimento ? ` · vence ${fmtData(i.vencimento)}` : ''} · atualizado ${fmtData(i.atualizado_em)}</small></td>
-            <td class="num"><b>${moedaFmt(i.valor_atual, i.moeda)}</b>${i.moeda === 'USD' ? `<br><small>${brl(emReais(i.valor_atual, 'USD'))}</small>` : ''}</td><td class="num opc">${moedaFmt(i.valor_aplicado, i.moeda)}</td>
-            <td class="num ${g >= 0 ? 'pos' : 'neg'}">${(pr * 100).toFixed(1).replace('.', ',')}%</td>
-            <td class="num acoes-linha"><button class="btn btn-peq" data-atualizar="${i.id}" title="Atualizar valor">🔄</button><button class="btn btn-peq" data-aporte="${i.id}" title="Aporte/resgate">±</button><button class="btn btn-peq" data-editar="${i.id}" title="Editar">✎</button></td></tr>`; }).join('')}
+        ${lista.map((i) => { const a = atual(i), ap = aplicado(i), g = a - ap, pr = ap ? g / ap : 0, r = calc.get(i.id), conf = r ? ultimaConferencia(i) : null;
+          const info = r ? [descreverRegra(i), i.instituicao, conf ? `conferido ${fmtData(conf.data)}` : 'sem conferência'].filter(Boolean).join(' · ')
+            : [i.subtipo, i.instituicao, i.rentabilidade].filter(Boolean).join(' · ') + `${i.vencimento ? ` · vence ${fmtData(i.vencimento)}` : ''} · atualizado ${fmtData(i.atualizado_em)}`;
+          return `<tr data-inv="${i.id}"><td><b>${esc(i.nome)}</b>${r ? ' <span class="pill" title="Rendimento calculado sozinho">🤖 automático</span>' : ''}<br><small>${esc(info)}</small>
+              ${i.meta ? `<div class="meta-inv">${barra(a, Number(i.meta))}<small>meta ${brl(i.meta)} · ${pct(Math.min(1, a / Number(i.meta)))}</small></div>` : ''}</td>
+            <td class="num"><b>${r ? '≈ ' : ''}${moedaFmt(a, i.moeda)}</b>${i.moeda === 'USD' ? `<br><small>${brl(emReais(a, 'USD'))}</small>` : ''}${r ? `<br><small class="${r.rendHoje >= 0 ? 'pos' : 'neg'}">${sinalBrl(r.rendHoje)} hoje</small>` : ''}</td>
+            <td class="num opc">${moedaFmt(ap, i.moeda)}</td>
+            <td class="num ${g >= 0 ? 'pos' : 'neg'}">${(pr * 100).toFixed(r ? 2 : 1).replace('.', ',')}%</td>
+            <td class="num acoes-linha">${r ? `<button class="btn btn-peq" data-calculo="${i.id}" title="Ver cálculo dia a dia">🧮</button>` : ''}<button class="btn btn-peq" data-atualizar="${i.id}" title="${r ? 'Informar saldo real' : 'Atualizar valor'}">🔄</button><button class="btn btn-peq" data-aporte="${i.id}" title="Aporte/resgate">±</button><button class="btn btn-peq" data-editar="${i.id}" title="Editar">✎</button></td></tr>`; }).join('')}
         </tbody></table></div></section>`;
     }).join('') || '<p class="dica">Nenhum investimento cadastrado.</p>'}
     ${S.investimentos.some((i) => !i.ativo) ? `<details><summary class="dica">Encerrados (${S.investimentos.filter((i) => !i.ativo).length})</summary>${S.investimentos.filter((i) => !i.ativo).map((i) => `<p>${esc(i.nome)} <button class="btn-link" data-editar="${i.id}">editar</button></p>`).join('')}</details>` : ''}`;
   el.querySelector('[data-novo]').onclick = () => formInvest(null, rerender);
+  el.querySelector('[data-cofrinho]').onclick = () => formInvest(null, rerender, true);
   const achar = (id) => S.investimentos.find((i) => i.id === id);
   el.querySelectorAll('[data-editar]').forEach((b) => b.onclick = () => formInvest(achar(b.dataset.editar), rerender));
-  el.querySelectorAll('[data-atualizar]').forEach((b) => b.onclick = () => formAtualizarInv(achar(b.dataset.atualizar), rerender));
+  el.querySelectorAll('[data-atualizar]').forEach((b) => b.onclick = () => { const i = achar(b.dataset.atualizar); (automatico(i) ? formSaldoReal : formAtualizarInv)(i, rerender); });
   el.querySelectorAll('[data-aporte]').forEach((b) => b.onclick = () => formAporte(achar(b.dataset.aporte), rerender));
+  el.querySelectorAll('[data-calculo]').forEach((b) => b.onclick = () => verCalculo(achar(b.dataset.calculo), rerender));
+  const bi = el.querySelector('[data-atualizar-indices]');
+  if (bi) bi.onclick = async () => { const n = await comCarregando(bi, () => atualizarIndices(true)); toast(n ? `${n} valor(es) novos do Banco Central.` : 'Índices já estão em dia.'); rerender(); };
 }
 
-function formInvest(i, rerender) {
+function formInvest(i, rerender, cofrinho = false) {
+  const ehCofre = cofrinho || !!i?.cofrinho;
+  const auto = cofrinho || !!i?.indexador;
   const classe = i?.classe || 'renda_fixa';
   const subs = (k, sel) => SUBTIPOS[k].map((s) => `<option ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('');
-  modal(i ? 'Editar investimento' : 'Novo investimento', `
+  const ix = i?.indexador || 'CDI';
+  modal(i ? `Editar ${ehCofre ? 'cofrinho' : 'investimento'}` : (ehCofre ? 'Novo cofrinho / caixinha' : 'Novo investimento'), `
     <form class="form">
-      <label>Nome <input name="nome" required maxlength="100" value="${esc(i?.nome || '')}" placeholder="Ex.: CDB Banco XP 110% CDI"></label>
+      <label>Nome <input name="nome" required maxlength="100" value="${esc(i?.nome || '')}" placeholder="${ehCofre ? 'Ex.: Caixinha Reserva Mercado Pago' : 'Ex.: CDB Banco XP 110% CDI'}"></label>
       <div class="linha2"><label>Classe <select name="classe">${Object.entries(CLASSES).map(([k, [ic, n]]) => `<option value="${k}" ${k === classe ? 'selected' : ''}>${ic} ${n}</option>`).join('')}</select></label>
-        <label>Tipo <select name="subtipo">${subs(classe, i?.subtipo)}</select></label></div>
-      <div class="linha2"><label>Instituição <input name="inst" maxlength="60" value="${esc(i?.instituicao || '')}" placeholder="XP, Nomad, Itaú…"></label>
+        <label>Tipo <select name="subtipo">${subs(classe, i?.subtipo || (ehCofre ? 'Cofrinho/Caixinha' : ''))}</select></label></div>
+      <div class="linha2"><label>Instituição <input name="inst" maxlength="60" list="lista-inst" value="${esc(i?.instituicao || '')}" placeholder="Mercado Pago, Nubank, PicPay, Inter…"></label>
         <label>Moeda <select name="moeda"><option value="BRL">R$ Real</option><option value="USD" ${i?.moeda === 'USD' ? 'selected' : ''}>US$ Dólar</option></select></label></div>
-      <div class="linha2"><label>Valor aplicado <input name="aplicado" inputmode="decimal" required value="${i ? String(i.valor_aplicado).replace('.', ',') : ''}"></label>
-        <label>Valor atual <input name="atual" inputmode="decimal" value="${i ? String(i.valor_atual).replace('.', ',') : ''}" placeholder="igual ao aplicado"></label></div>
-      <div class="linha2"><label>Rentabilidade <input name="rent" maxlength="40" value="${esc(i?.rentabilidade || '')}" placeholder="110% CDI, IPCA+6%…"></label>
+      <datalist id="lista-inst">${INSTITUICOES.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <label class="check"><input type="checkbox" name="auto" ${auto ? 'checked' : ''}> 🤖 Calcular o rendimento sozinho pela regra da instituição</label>
+      <fieldset class="regra-auto" data-regra ${auto ? '' : 'hidden'}>
+        <div class="linha2"><label>Rende pelo <select name="indexador">${Object.entries(NOMES_INDEXADOR).map(([k, n]) => `<option value="${k}" ${k === ix ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label><span data-rot-pct>${ix === 'PRE' ? 'Taxa (% ao ano)' : ix === 'IPCA' ? 'IPCA + (% ao ano)' : '% do índice'}</span><input name="percentual" inputmode="decimal" value="${i?.percentual != null ? String(Number(i.percentual)).replace('.', ',') : '100'}"></label></div>
+        <div class="linha2"><label class="check"><input type="checkbox" name="uteis" ${i?.dias_uteis === false ? '' : 'checked'}> Rende só em dias úteis (sem feriados nacionais)</label>
+          <label>Saldo que a instituição mostra <select name="base"><option value="bruto">Bruto (antes do IR)</option><option value="liquido" ${i?.saldo_base === 'liquido' ? 'selected' : ''}>Líquido (já sem IR/IOF)</option></select></label></div>
+        <div class="linha2"><label class="check"><input type="checkbox" name="ir" ${i?.cobra_ir === false ? '' : 'checked'}> Cobra IR regressivo (22,5% → 15%)</label>
+          <label class="check"><input type="checkbox" name="iof" ${i?.cobra_iof === false ? '' : 'checked'}> Cobra IOF nos 30 primeiros dias</label></div>
+        <label>Meta <small>(opcional)</small><input name="meta" inputmode="decimal" value="${i?.meta ? String(i.meta).replace('.', ',') : ''}" placeholder="Ex.: 10.000,00"></label>
+        <p class="dica">Cada aporte rende a partir do dia útil seguinte e tem a própria faixa de IR/IOF. CDI, Selic e IPCA vêm do Banco Central.</p>
+      </fieldset>
+      ${i ? '' : `<div class="linha2"><label><span data-rot-apl>${auto ? 'Primeiro aporte' : 'Valor aplicado'}</span><input name="aplicado" inputmode="decimal" required></label>
+        <label data-so-auto ${auto ? '' : 'hidden'}>Data do aporte <input type="date" name="dataApl" value="${hoje()}"></label>
+        <label data-so-manual ${auto ? 'hidden' : ''}>Valor atual <input name="atual" inputmode="decimal" placeholder="igual ao aplicado"></label></div>
+        <label data-so-auto ${auto ? '' : 'hidden'}>Saldo de hoje na instituição <small>(opcional — já confere o cálculo)</small><input name="saldoHoje" inputmode="decimal"></label>`}
+      ${i && !auto ? `<div class="linha2"><label>Valor aplicado <input name="aplicado" inputmode="decimal" required value="${String(i.valor_aplicado).replace('.', ',')}"></label>
+        <label>Valor atual <input name="atual" inputmode="decimal" value="${String(i.valor_atual).replace('.', ',')}"></label></div>` : ''}
+      <div class="linha2"><label>Rentabilidade <small>(texto)</small><input name="rent" maxlength="40" value="${esc(i?.rentabilidade || '')}" placeholder="110% CDI, IPCA+6%…"></label>
         <label>Vencimento <small>(opcional)</small><input type="date" name="venc" value="${i?.vencimento || ''}"></label></div>
-      <label>Liquidez <input name="liq" maxlength="40" value="${esc(i?.liquidez || '')}" placeholder="Diária, D+30, no vencimento…"></label>
+      <label>Liquidez <input name="liq" maxlength="40" value="${esc(i?.liquidez || (ehCofre ? 'Diária' : ''))}" placeholder="Diária, D+30, no vencimento…"></label>
       ${i ? `<label class="check"><input type="checkbox" name="ativo" ${i.ativo ? 'checked' : ''}> Ativo (desmarque quando resgatar tudo)</label>` : ''}
       <div class="acoes">${i ? '<button type="button" class="btn btn-perigo" data-excluir>Excluir</button>' : ''}<span class="espaco"></span><button class="btn btn-primario">Salvar</button></div>
     </form>`, (el, fechar) => {
     const f = el.querySelector('form');
     f.classe.onchange = () => { f.subtipo.innerHTML = subs(f.classe.value); };
+    const alternar = () => {
+      const a = f.auto.checked;
+      el.querySelector('[data-regra]').hidden = !a;
+      el.querySelectorAll('[data-so-auto]').forEach((x) => x.hidden = !a);
+      el.querySelectorAll('[data-so-manual]').forEach((x) => x.hidden = a);
+      const ra = el.querySelector('[data-rot-apl]'); if (ra) ra.textContent = a ? 'Primeiro aporte' : 'Valor aplicado';
+    };
+    f.auto.onchange = alternar;
+    f.indexador.onchange = () => { const v = f.indexador.value; el.querySelector('[data-rot-pct]').textContent = v === 'PRE' ? 'Taxa (% ao ano)' : v === 'IPCA' ? 'IPCA + (% ao ano)' : '% do índice'; if (v === 'PRE' || v === 'IPCA') { if (f.percentual.value === '100') f.percentual.value = ''; } else if (!f.percentual.value) f.percentual.value = '100'; };
     f.onsubmit = async (e) => {
       e.preventDefault();
-      const apl = numero(f.aplicado.value), atu = f.atual.value.trim() ? numero(f.atual.value) : apl;
-      if (!Number.isFinite(apl) || apl < 0 || !Number.isFinite(atu)) return toast('Valores inválidos.', 'erro');
+      const a = f.auto.checked;
+      const pctV = numero(f.percentual.value), meta = f.meta.value.trim() ? numero(f.meta.value) : null;
+      if (a && !(Number.isFinite(pctV) && pctV >= 0 && pctV <= 1000)) return toast('Informe o % (ex.: 100 para 100% do CDI).', 'erro');
       const dados = { nome: f.nome.value.trim(), classe: f.classe.value, subtipo: f.subtipo.value, instituicao: f.inst.value.trim(), moeda: f.moeda.value,
-        valor_aplicado: apl, valor_atual: atu, rentabilidade: f.rent.value.trim(), vencimento: f.venc.value || null, liquidez: f.liq.value.trim(), ativo: i ? f.ativo.checked : true, atualizado_em: hoje() };
+        rentabilidade: f.rent.value.trim() || (a ? descreverRegra({ indexador: f.indexador.value, percentual: pctV, dias_uteis: true }).split(' · ')[0] : ''),
+        vencimento: f.venc.value || null, liquidez: f.liq.value.trim(), ativo: i ? f.ativo.checked : true, cofrinho: ehCofre,
+        indexador: a ? f.indexador.value : null, percentual: a ? pctV : null, dias_uteis: f.uteis.checked, cobra_ir: f.ir.checked, cobra_iof: f.iof.checked,
+        saldo_base: f.base.value, meta: Number.isFinite(meta) && meta > 0 ? meta : null };
+      let apl = null, atu = null, saldoHoje = null;
+      if (f.aplicado) {
+        apl = numero(f.aplicado.value);
+        atu = !a && f.atual?.value.trim() ? numero(f.atual.value) : apl;
+        saldoHoje = a && f.saldoHoje?.value.trim() ? numero(f.saldoHoje.value) : null;
+        if (!Number.isFinite(apl) || apl < 0 || !Number.isFinite(atu) || (saldoHoje != null && !(saldoHoje >= 0))) return toast('Valores inválidos.', 'erro');
+        if (a && f.dataApl.value > hoje()) return toast('A data do aporte não pode ser no futuro.', 'erro');
+        if (!a || !i) Object.assign(dados, { valor_aplicado: apl, valor_atual: saldoHoje ?? atu, atualizado_em: saldoHoje != null ? hoje() : (a ? f.dataApl.value : hoje()) });
+      }
       await comCarregando(f.querySelector('.btn-primario'), async () => {
         if (i) {
           await db.atualizar('investimentos', i.id, dados);
-          if (Number(i.valor_atual) !== atu) await db.inserir('investimentos_historico', [{ investimento_id: i.id, data: hoje(), valor_atual: atu, aporte: 0 }]);
+          if (!a && atu != null && Number(i.valor_atual) !== atu) await db.inserir('investimentos_historico', [{ investimento_id: i.id, data: hoje(), valor_atual: atu, aporte: 0 }]);
         } else {
           const [n] = await db.inserir('investimentos', [dados]);
-          await db.inserir('investimentos_historico', [{ investimento_id: n.id, data: hoje(), valor_atual: atu, aporte: apl }]);
+          const dt = a ? f.dataApl.value : hoje();
+          const hist = [{ investimento_id: n.id, data: dt, valor_atual: apl, aporte: apl, tipo: 'aporte' }];
+          if (saldoHoje != null) hist.push({ investimento_id: n.id, data: hoje(), valor_atual: saldoHoje, aporte: 0, tipo: 'saldo' });
+          if (!a) hist[0].valor_atual = atu;
+          await db.inserir('investimentos_historico', hist);
         }
-        await recarregar();
+        await recarregarExtras();
+        if (a) await atualizarIndices(true).catch((er) => toast(`Índices do Banco Central: ${er.message}`, 'erro'));
+        await registrarPatrimonio();
       });
-      toast('Investimento salvo.'); fechar(); rerender();
+      toast(ehCofre ? 'Cofrinho salvo.' : 'Investimento salvo.'); fechar(); rerender();
     };
     const bx = el.querySelector('[data-excluir]');
     if (bx) bx.onclick = async () => {
@@ -279,7 +355,7 @@ function formAtualizarInv(i, rerender) {
       if (!Number.isFinite(v) || v < 0) return toast('Valor inválido.', 'erro');
       await comCarregando(f.querySelector('.btn-primario'), async () => {
         await db.atualizar('investimentos', i.id, { valor_atual: v, atualizado_em: f.d.value });
-        await db.inserir('investimentos_historico', [{ investimento_id: i.id, data: f.d.value, valor_atual: v, aporte: 0 }]);
+        await db.inserir('investimentos_historico', [{ investimento_id: i.id, data: f.d.value, valor_atual: v, aporte: 0, tipo: 'saldo' }]);
         await recarregar();
       });
       const g = v - Number(i.valor_atual);
@@ -288,11 +364,93 @@ function formAtualizarInv(i, rerender) {
   });
 }
 
+/** Cofrinho automático: informar o saldo real → a diferença vira rendimento real; % sugerido só com confirmação */
+function formSaldoReal(i, rerender) {
+  const base = i.saldo_base === 'liquido' ? 'líquido' : 'bruto';
+  modal(`Saldo real — ${i.nome}`, `
+    <form class="form"><p class="dica">Copie o saldo <b>${base}</b> que aparece no app da instituição. A diferença para o estimado vira rendimento real, distribuído pelos dias úteis desde a última conferência, e o cálculo continua a partir do saldo real.</p>
+      <div class="linha2"><label>Saldo real (${i.moeda === 'USD' ? 'US$' : 'R$'}) <input name="v" inputmode="decimal" required></label><label>Data <input type="date" name="d" value="${hoje()}" max="${hoje()}"></label></div>
+      <div class="resumo-linha r2" data-prev></div>
+      <div class="acoes"><span class="espaco"></span><button class="btn btn-primario">Salvar</button></div></form>`, (el, fechar) => {
+    const f = el.querySelector('form');
+    const prev = () => {
+      const est = valorInvEm(i, f.d.value || hoje()), v = numero(f.v.value);
+      el.querySelector('[data-prev]').innerHTML = `<div><small>Estimado pelo app em ${fmtData(f.d.value || hoje())}</small><b>${moedaFmt(est, i.moeda)}</b></div>
+        <div><small>Diferença</small><b class="${Number.isFinite(v) ? (v - est >= 0 ? 'pos' : 'neg') : ''}" data-dif>${Number.isFinite(v) ? `${v - est >= 0 ? '+' : ''}${moedaFmt(v - est, i.moeda)}` : '—'}</b></div>`;
+    };
+    f.v.oninput = prev; f.d.onchange = prev; prev();
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = numero(f.v.value), d = f.d.value || hoje();
+      if (!Number.isFinite(v) || v < 0) return toast('Valor inválido.', 'erro');
+      if (d > hoje()) return toast('A data não pode ser no futuro.', 'erro');
+      await comCarregando(f.querySelector('.btn-primario'), async () => {
+        await db.inserir('investimentos_historico', [{ investimento_id: i.id, data: d, valor_atual: v, aporte: 0, tipo: 'saldo' }]);
+        const ultima = ultimaConferencia(i);
+        if (!ultima || d >= ultima.data) await db.atualizar('investimentos', i.id, { valor_atual: v, atualizado_em: d });
+        await recarregar();
+      });
+      fechar();
+      const inv = S.investimentos.find((x) => x.id === i.id);
+      const c = calcularInv(inv).conferencias.filter((x) => x.data === d).pop();
+      toast(c ? `Conferido: diferença de ${c.diferenca >= 0 ? '+' : ''}${moedaFmt(c.diferenca, i.moeda)} virou rendimento real.` : 'Saldo real gravado.');
+      rerender();
+      if (c?.pctSugerido != null) await sugerirPercentual(inv, c, rerender);
+    };
+  });
+}
+
+async function sugerirPercentual(inv, c, rerender) {
+  const nome = inv.indexador === 'PRE' ? '% ao ano' : `% do ${NOMES_INDEXADOR[inv.indexador]}`;
+  const atual = num2(inv.percentual), novo = num2(c.pctSugerido);
+  const r = await confirmar('Ajustar a regra?', `Entre as conferências (${c.diasUteis} dias úteis), o rendimento real equivale a <b>${novo}${nome}</b>; o cadastro está com <b>${atual}${nome}</b>.<br>Quer ajustar para os próximos cálculos? (O que já passou continua pelo saldo real.)`,
+    [{ valor: 'manter', rotulo: `Manter ${atual}%`, classe: '' }, { valor: 'ajustar', rotulo: `Ajustar para ${novo}%`, classe: 'btn-primario' }]);
+  if (r !== 'ajustar') return;
+  await db.atualizar('investimentos', inv.id, { percentual: c.pctSugerido, rentabilidade: descreverRegra({ ...inv, percentual: c.pctSugerido }).split(' · ')[0] });
+  await recarregar();
+  toast(`Regra ajustada para ${novo}${nome}.`); rerender();
+}
+
+/** Tela "Ver cálculo": dia a dia (saldo, índice do dia, estimado × real, diferença) */
+function verCalculo(i, rerender) {
+  const r = calcularInv(i);
+  let tudo = false;
+  const linhas = () => {
+    const ds = r.dias.filter((d) => d.util || d.mov || d.real != null).reverse();
+    return (tudo ? ds : ds.slice(0, 45)).map((d) => {
+      const dif = d.rendReal != null ? d.rendReal - d.rendDia : null;
+      return `<tr class="${d.real != null ? 'linha-conferida' : ''}"><td>${fmtData(d.data)}${d.mov ? `<br><small class="${d.mov > 0 ? 'pos' : 'neg'}">${d.mov > 0 ? 'aporte +' : 'resgate −'}${brl(Math.abs(d.mov))}</small>` : ''}${d.real != null ? '<br><small class="pill">saldo real</small>' : ''}</td>
+        <td class="num">${brl(d.saldo)}</td><td class="num">${d.util || i.dias_uteis === false ? textoIndice(i, d) : '<small>sem rendimento</small>'}</td>
+        <td class="num">${brl(d.rendDia)}</td><td class="num">${d.rendReal != null ? brl(d.rendReal) : '<small>—</small>'}</td>
+        <td class="num ${dif == null ? '' : dif >= 0 ? 'pos' : 'neg'}">${dif == null ? '<small>—</small>' : `${dif >= 0 ? '+' : ''}${brl(dif)}`}</td></tr>`;
+    }).join('');
+  };
+  modal(`Ver cálculo — ${i.nome}`, `
+    <p class="dica">${esc(descreverRegra(i))} · ${i.cobra_ir === false ? 'sem IR' : 'IR regressivo'} · ${i.cobra_iof === false ? 'sem IOF' : 'IOF nos 30 primeiros dias'} · saldo ${i.saldo_base === 'liquido' ? 'líquido' : 'bruto'} na instituição.</p>
+    <div class="resumo-linha"><div><small>Aplicado</small><b>${brl(r.principal)}</b></div><div><small>Saldo bruto</small><b>${brl(r.bruto)}</b></div>
+      <div><small>IOF + IR se resgatar hoje</small><b class="neg">${brl(r.iof + r.ir)}</b></div><div><small>Líquido</small><b>${brl(r.liquido)}</b></div></div>
+    <p class="dica">Rendeu desde o 1º aporte: <b class="pos">${brl(r.rendTotal)}</b> · no mês: <b class="pos">${brl(r.rendMes)}</b> · hoje: <b class="pos">${brl(r.rendHoje)}</b>.
+      ${r.usouEstimado ? '<br>⚠️ Dias marcados “estimado” usam o último índice publicado pelo Banco Central; são corrigidos quando ele publicar ou quando você informar o saldo real.' : ''}</p>
+    ${r.conferencias.length ? `<h3>Conferências (saldo real)</h3><div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Data</th><th class="num">Estimado</th><th class="num">Real</th><th class="num">Diferença</th><th class="num">Rendeu est. → real</th><th></th></tr></thead><tbody>
+      ${r.conferencias.slice().reverse().map((c, k) => `<tr><td>${fmtData(c.data)}<br><small>${c.diasUteis} dia(s) úteis</small></td><td class="num">${brl(c.estimado)}</td><td class="num"><b>${brl(c.real)}</b></td>
+        <td class="num ${c.diferenca >= 0 ? 'pos' : 'neg'}">${c.diferenca >= 0 ? '+' : ''}${brl(c.diferenca)}</td><td class="num">${brl(c.rendEstimado)} → ${brl(c.rendReal)}</td>
+        <td>${c.pctSugerido != null && k === 0 ? `<button class="btn btn-peq" data-sugerir>≈ ${num2(c.pctSugerido)}%: ajustar?</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="dica">Ainda sem saldo real informado. Use 🔄 para conferir com o app da instituição.</p>'}
+    <h3>Dia a dia</h3>
+    <div class="tabela-rolagem"><table class="tabela tabela-calculo"><thead><tr><th>Data</th><th class="num">Saldo</th><th class="num">Índice do dia</th><th class="num">Rendeu (estimado)</th><th class="num">Rendeu (real)</th><th class="num">Diferença</th></tr></thead><tbody data-linhas>${linhas()}</tbody></table></div>
+    ${r.dias.filter((d) => d.util || d.mov).length > 45 ? '<button class="btn-link" data-tudo>mostrar todos os dias</button>' : ''}`, (el, fechar) => {
+    const bt = el.querySelector('[data-tudo]');
+    if (bt) bt.onclick = () => { tudo = true; el.querySelector('[data-linhas]').innerHTML = linhas(); bt.remove(); };
+    const bs = el.querySelector('[data-sugerir]');
+    if (bs) bs.onclick = () => { fechar(); sugerirPercentual(i, r.conferencias[r.conferencias.length - 1], rerender); };
+  });
+}
+
 function formAporte(i, rerender) {
   modal(`Aporte ou resgate — ${i.nome}`, `
     <form class="form">
       <div class="seg seg2"><label><input type="radio" name="op" value="1" checked><span>➕ Aporte</span></label><label><input type="radio" name="op" value="-1"><span>➖ Resgate</span></label></div>
       <div class="linha2"><label>Valor (${i.moeda === 'USD' ? 'US$' : 'R$'}) <input name="v" inputmode="decimal" required></label><label>Data <input type="date" name="d" value="${hoje()}"></label></div>
+      ${automatico(i) ? '<p class="dica">Este aporte rende a partir do dia útil seguinte, com a própria faixa de IR/IOF.</p>' : ''}
       <label class="check"><input type="checkbox" name="lancar" checked> Registrar também na conta (aporte = despesa em Metas/Investimentos; resgate = receita)</label>
       <div class="linha2" data-bl><label>Conta <select name="conta">${opcoesContas(S.contas[0]?.id)}</select></label>
         <label data-cat-a>Categoria <select name="cat">${opcoesCatDesp(catPadrao(/invest/i))}</select></label></div>
@@ -307,9 +465,11 @@ function formAporte(i, rerender) {
       if (!(v > 0)) return toast('Informe o valor.', 'erro');
       const s = op();
       await comCarregando(f.querySelector('.btn-primario'), async () => {
-        const novoAtual = arred(Number(i.valor_atual) + s * v), novoApl = arred(Math.max(0, Number(i.valor_aplicado) + s * v));
-        await db.atualizar('investimentos', i.id, { valor_atual: novoAtual, valor_aplicado: novoApl, atualizado_em: f.d.value });
-        await db.inserir('investimentos_historico', [{ investimento_id: i.id, data: f.d.value, valor_atual: novoAtual, aporte: s * v }]);
+        const auto = automatico(i);
+        const base = auto ? valorInvEm(i, f.d.value) : Number(i.valor_atual), baseApl = auto ? calcularInv(i, f.d.value).principal : Number(i.valor_aplicado);
+        const novoAtual = arred(Math.max(0, base + s * v)), novoApl = arred(Math.max(0, baseApl + s * v));
+        await db.atualizar('investimentos', i.id, auto ? { valor_aplicado: novoApl } : { valor_atual: novoAtual, valor_aplicado: novoApl, atualizado_em: f.d.value });
+        await db.inserir('investimentos_historico', [{ investimento_id: i.id, data: f.d.value, valor_atual: novoAtual, aporte: s * v, tipo: s > 0 ? 'aporte' : 'resgate' }]);
         if (f.lancar.checked) {
           const brlV = emReais(v, i.moeda);
           const catRec = S.categorias.find((c) => c.tipo === 'receita' && /rend|invest|passiva/i.test(c.nome))?.id || null;
@@ -318,6 +478,7 @@ function formAporte(i, rerender) {
             situacao: s > 0 ? 'pago' : 'recebido', origem: 'investimento' }]);
           await recarregarLancamentos();
         }
+        if (auto) await atualizarIndices(true).catch(() => {});
         await recarregar();
       });
       toast(s > 0 ? 'Aporte registrado.' : 'Resgate registrado.'); fechar(); rerender();
