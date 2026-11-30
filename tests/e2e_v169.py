@@ -70,7 +70,7 @@ with sync_playwright() as p:
 
     # Ver cálculo
     page.click('[data-calculo]')
-    m = page.locator('.modal')
+    m = page.locator('.modal'); m.locator('[data-calc-aba=dia]').click()
     expect(m).to_contain_text('Dia a dia'); expect(m).to_contain_text('Ainda sem saldo real')
     expect(m.locator('[data-linhas] tr').first).to_contain_text('CDI 0,0551%')
     expect(m).to_contain_text('aporte +')
@@ -81,8 +81,10 @@ with sync_playwright() as p:
     page.click('[data-atualizar]')
     m = page.locator('.modal')
     real = round(1000 + (esperado - 1000) * 1.03, 2)
+    m.locator('[name=v]').fill('5000'); expect(m.locator('[data-aviso-saldo]')).to_contain_text('Diferença grande')
+    m.locator('[name=v]').fill('500'); expect(m.locator('[data-aviso-saldo]')).to_contain_text('Menor que o total aportado')
     m.locator('[name=v]').fill(str(real).replace('.', ','))
-    expect(m.locator('[data-dif]')).to_contain_text('+')
+    expect(m.locator('[data-dif]')).to_contain_text('+'); expect(m.locator('[data-aviso-saldo]')).to_have_text('')
     m.get_by_role('button', name='Salvar').click()
     conf = page.locator('.modal', has_text='Ajustar a regra?')
     expect(conf).to_be_visible()
@@ -94,7 +96,7 @@ with sync_playwright() as p:
     expect(page.locator('tr[data-inv]').first).to_contain_text('conferido')
     expect(page.locator('tr[data-inv]').first).to_contain_text('{:,.2f}'.format(real).replace(',', 'X').replace('.', ',').replace('X', '.'))
     page.click('[data-calculo]')
-    m = page.locator('.modal')
+    m = page.locator('.modal'); m.locator('[data-calc-aba=dia]').click()
     expect(m).to_contain_text('Conferências (saldo real)'); expect(m.locator('.linha-conferida').first).to_be_visible()
     page.set_viewport_size({'width': 1440, 'height': 900}); page.screenshot(path=f'{PASTA}/ver_calculo_conferido_1440.png'); page.set_viewport_size({'width': 1280, 'height': 900})
     m.locator('[data-sugerir]').click()
@@ -113,6 +115,39 @@ with sync_playwright() as p:
     lin = page.locator('tr[data-inv]').first
     expect(lin).to_contain_text('{:,.2f}'.format(real + 500).replace(',', 'X').replace('.', ',').replace('X', '.'))
     expect(lin).not_to_contain_text('+-'); expect(lin.locator('td').nth(3)).not_to_contain_text('-')
+
+    # vários aportes antigos de uma vez (com as datas)
+    page.click('[data-aporte]')
+    m = page.locator('.modal'); m.locator('[data-varios] summary').click()
+    m.locator('[name=varios]').fill('15/10/2026 200,00\n03/11/2026 R$ 1.000,00\n10/11/2026 resgate 100\nlinha ruim')
+    expect(m.locator('[data-varios-prev]')).to_contain_text('2 aporte(s)')
+    expect(m.locator('[data-varios-prev]')).to_contain_text('1 linha(s) não entendida(s)')
+    m.get_by_role('button', name='Salvar').click()
+    page.locator('.modal', has_text='Linhas não entendidas').get_by_role('button', name='Continuar').click()
+    expect(page.locator('.toast').last).to_contain_text('3 movimento(s)')
+    db = page.evaluate('window.__db')
+    assert sorted(x['data'] for x in db['investimentos_historico'] if x['tipo'] in ('aporte', 'resgate'))[:4] == ['2026-10-01', '2026-10-15', '2026-11-03', '2026-11-10']
+
+    # Ver cálculo: gráficos (aporte × rendimento, evolução + projeção), mês a mês
+    page.click('[data-calculo]')
+    m = page.locator('.modal')
+    # saldo real de hoje ficou abaixo do total aportado (aportes antigos lançados depois): o app avisa
+    expect(m.locator('[data-suspeita]')).to_contain_text('menor que o total aportado')
+    m.locator('[data-calc-aba=grafico]').click()
+    expect(m).to_contain_text('Aportes × rendimento por mês'); expect(m).to_contain_text('Evolução e projeção')
+    expect(m.locator('svg.grafico')).to_have_count(2)
+    m.locator('[data-proj-anos]').select_option('5'); expect(m).to_contain_text('Em 5 anos')
+    m.locator('[data-proj-aporte]').fill('300'); m.locator('[data-proj-aporte]').press('Tab'); expect(m).to_contain_text('R$ 300,00 por mês')
+    expect(m).to_contain_text('Meta R$ 5.000,00')
+    page.set_viewport_size({'width': 1440, 'height': 1000}); page.wait_for_timeout(200)
+    page.screenshot(path=f'{PASTA}/ver_calculo_graficos_1440.png')
+    m.locator('[data-calc-aba=mes]').click()
+    expect(m.locator('tbody tr')).to_have_count(2)
+    expect(m.locator('tfoot')).to_contain_text('Total')
+    page.screenshot(path=f'{PASTA}/ver_calculo_mes_1440.png')
+    m.locator('[data-calc-aba=dia]').click(); expect(m).to_contain_text('Dia a dia')
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    m.locator('[data-fechar]').click()
 
     # patrimônio inclui o cofrinho
     page.click('[data-aba=visao]'); expect(page.locator('#tela')).to_contain_text('Investido')

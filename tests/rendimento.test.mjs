@@ -74,3 +74,34 @@ let urlPedida = '';
 const r404 = await buscarSerie('IPCA', '2026-11-01', '2026-11-30', async (u) => { urlPedida = u; return { status: 404, ok: false }; });
 t('SGS: URL certa e 404 = sem dados', () => { assert.deepEqual(r404, []); assert.match(urlPedida, /bcdata\.sgs\.433\/dados\?formato=json&dataInicial=01\/11\/2026&dataFinal=30\/11\/2026/); });
 console.log('fim');
+const R = await import('../js/rendimento.js');
+t('colar vários aportes', () => {
+  const { itens, erros } = R.lerAportesColados('15/01/2025 300,00\n20/02/25 R$ 1.200,50\n10/03/2025 resgate 150\n05/04/2025 -50\nlixo\n31/02/2025 10');
+  assert.deepEqual(itens.map((x) => [x.data, x.valor, x.sinal]), [['2025-01-15', 300, 1], ['2025-02-20', 1200.5, 1], ['2025-03-10', 150, -1], ['2025-04-05', 50, -1]]);
+  assert.equal(erros.length, 2);
+});
+t('resumo mensal separa aporte e rendimento e fecha com o saldo', () => {
+  const ind = { CDI: cdi('2026-09-01', '2026-11-30') };
+  const r = R.calcularRendimento(inv, [{ data: '2026-09-01', tipo: 'aporte', aporte: 1000 }, { data: '2026-10-15', tipo: 'aporte', aporte: 500 }], ind, '2026-11-30');
+  const m = R.resumoMensal(r);
+  assert.deepEqual(m.map((x) => x.mes), ['2026-09', '2026-10', '2026-11']);
+  assert.equal(m[1].aportes, 500); assert.equal(m.at(-1).aplicado, 1500);
+  assert.ok(Math.abs(m.at(-1).saldo - r.bruto) < 0.02);
+  assert.ok(Math.abs(m.reduce((s, x) => s + x.rendimento, 0) - (r.bruto - 1500)) < 0.02);
+});
+t('projeção: 12% a.a. por 12 meses e meta', () => {
+  const p = R.projetar({ saldo: 1000, aplicado: 1000, taxa: 0.12, meses: 12, inicio: '2026-11', meta: 1100 });
+  assert.equal(p.saldo, 1120); assert.equal(p.meses[0].mes, '2026-12'); assert.equal(p.meses.at(-1).mes, '2027-11');
+  assert.ok(p.metaEm && p.metaEm > '2026-11'); assert.ok(p.liquido < p.saldo);
+  const c = R.projetar({ saldo: 0, aplicado: 0, taxa: 0, meses: 10, aporteMensal: 100, inicio: '2026-11' });
+  assert.equal(c.saldo, 1000); assert.equal(c.aplicado, 1000);
+});
+console.log('fim2');
+t('validação: saldo abaixo do aportado e rendimento alto demais', () => {
+  const ind = { CDI: cdi('2026-09-01', '2026-11-30') };
+  const a = R.calcularRendimento(inv, [{ data: '2026-09-01', tipo: 'aporte', aporte: 2000 }, { data: '2026-11-27', tipo: 'saldo', valor_atual: 1900 }], ind, '2026-11-30');
+  assert.equal(a.conferencias[0].suspeita, 'abaixo'); assert.equal(a.conferencias[0].pctSugerido, null);
+  const b = R.calcularRendimento(inv, [{ data: '2026-09-01', tipo: 'aporte', aporte: 2000 }, { data: '2026-11-27', tipo: 'saldo', valor_atual: 3500 }], ind, '2026-11-30');
+  assert.equal(b.conferencias[0].suspeita, 'alto'); assert.equal(b.conferencias[0].pctSugerido, null);
+});
+console.log('fim3');

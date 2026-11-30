@@ -9,10 +9,13 @@ export const VERSOES = [
       '🏦 CDI, Selic e IPCA oficiais do Banco Central (SGS, grátis, sem IA), guardados no banco do app e atualizados sozinhos ao abrir (botão “atualizar índices” para forçar). Dia ainda sem índice publicado usa o último conhecido, marcado como “estimado”.',
       '📈 Rendimento estimado do dia: cada cofrinho mostra o valor aproximado de hoje e “+R$ x hoje”; no topo, quanto os automáticos renderam hoje e no mês. O valor entra no patrimônio.',
       '🧮 “Ver cálculo” (botão 🧮): dia a dia com saldo, índice do dia, rendeu estimado × real e diferença, além de IOF/IR se resgatar hoje e o valor líquido.',
+      '📋 Lançar vários aportes de uma vez (botão ±): cole uma linha por depósito, com data e valor (ex.: “15/01/2025 300,00”; resgate com “-” ou a palavra resgate). Cada um entra com a própria data — ideal para caixinhas antigas.',
+      '📊 Ver cálculo com 3 abas: “Gráficos e projeção” (quanto você colocou × quanto rendeu, últimos 12 meses, média por mês, gráfico de aportes × rendimento por mês, evolução do saldo × o que você colocou e projeção tracejada para 1 a 10 anos com aporte mensal ajustável, valor líquido e quando bate a meta), “Mês a mês” (aportes, resgates, rendimento, % do mês, colocado e saldo no fim de cada mês) e “Dia a dia”.',
       '✅ Saldo real (botão 🔄): informe o saldo que aparece na instituição. A diferença vira rendimento real, distribuído pelos dias úteis desde a conferência anterior, e o cálculo segue a partir do saldo real. Se o real indicar outro % (ex.: 102% do CDI em vez de 100%), o app pergunta se quer ajustar — só muda com a sua confirmação.',
     ],
     correcoes: [
       'Nenhum dado já gravado foi alterado: as tabelas de investimentos só ganharam campos novos (regra, meta, tipo do movimento).',
+      'Validação na conferência: se o saldo real ficar abaixo do total aportado, o rendimento do período der negativo ou passar do dobro do índice, o app avisa (provavelmente falta lançar um aporte/resgate ou há data errada) e não sugere mudar o %.',
     ],
   },
   {

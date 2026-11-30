@@ -659,3 +659,8 @@ main#tela { min-width: 0; }
 .linha-conferida td { background: var(--acento-claro); }
 .modal:has(.tabela-calculo) { max-width: 920px; }
 .meta-inv > :first-child { min-width: 80px; }
+.colar-varios summary { cursor: pointer; color: var(--acento); font-weight: 600; font-size: .9rem; }
+.colar-varios textarea { width: 100%; font-family: ui-monospace, monospace; }
+.colar-varios code { font-size: .8rem; }
+.proj-campos { max-width: 480px; }
+.tabela-calculo tfoot td { border-top: 2px solid var(--borda); }

@@ -145,9 +145,11 @@ export function calcularRendimento(inv, hist, ind = {}, ate) {
       const fator = estPer > 0.000001 ? (estPer + ajuste) / estPer : null;
       for (const x of periodo) x.rendReal = fator != null ? x.rendDia * fator : (x.util ? x.rendDia + ajuste / uteis : x.rendDia);
       const nUteis = periodo.filter((x) => x.util && x.data !== periodo[0].data).length;
+      // validação: saldo abaixo do que foi aportado, rendimento negativo ou mais que o dobro do índice = provavelmente falta lançar aporte/resgate
+      const suspeita = real < P - 0.01 ? 'abaixo' : (estPer + ajuste) < -0.01 ? 'negativo' : fator != null && estPer > 1 && fator > 2 ? 'alto' : null;
       let pctSugerido = null;
-      if (fator != null && nUteis >= 5 && Math.abs(fator - 1) > 0.005 && ['CDI', 'SELIC', 'PRE'].includes(inv.indexador)) pctSugerido = Math.round(Number(inv.percentual) * fator * 100) / 100;
-      conferencias.push({ data: d, real, estimado: r2(estimado), diferenca: r2(real - estimado), rendEstimado: r2(estPer), rendReal: r2(estPer + ajuste), diasUteis: nUteis, pctSugerido });
+      if (!suspeita && fator != null && nUteis >= 5 && Math.abs(fator - 1) > 0.005 && ['CDI', 'SELIC', 'PRE'].includes(inv.indexador)) pctSugerido = Math.round(Number(inv.percentual) * fator * 100) / 100;
+      conferencias.push({ data: d, real, estimado: r2(estimado), diferenca: r2(real - estimado), rendEstimado: r2(estPer), rendReal: r2(estPer + ajuste), diasUteis: nUteis, pctSugerido, suspeita, aplicado: r2(P) });
       linha.real = real;
       iniPeriodo = dias.length + 1;
     }
@@ -164,3 +166,78 @@ export function calcularRendimento(inv, hist, ind = {}, ate) {
   return { dias, bruto: r2(bruto), liquido: r2(bruto - iof - ir), iof: r2(iof), ir: r2(ir), principal: r2(principal),
     rendTotal: r2(bruto - principal + resgatadoGanho), conferencias, rendHoje: Math.round(rendHoje * 100) / 100, rendMes: r2(rendMes), usouEstimado };
 }
+
+// ---------- resumo mês a mês, projeção e colar vários aportes (v1.6.9) ----------
+const valDia = (x) => (x.rendReal != null ? x.rendReal : x.rendDia);
+
+/** Mês a mês a partir do cálculo: aportes, resgates, rendimento (real quando conferido) e saldo no fim do mês */
+export function resumoMensal(r) {
+  const meses = new Map();
+  let saldo = 0, aplicado = 0;
+  for (const d of r.dias) {
+    const ref = d.data.slice(0, 7);
+    if (!meses.has(ref)) meses.set(ref, { mes: ref, aportes: 0, resgates: 0, rendimento: 0, saldo: 0, aplicado: 0, conferido: false });
+    const m = meses.get(ref), v = valDia(d);
+    if (d.mov > 0) m.aportes += d.mov; else if (d.mov < 0) m.resgates -= d.mov;
+    m.rendimento += v; saldo += d.mov + v; aplicado += d.mov;
+    m.saldo = saldo; m.aplicado = aplicado; if (d.real != null || d.rendReal != null) m.conferido = true;
+  }
+  return [...meses.values()].map((m) => ({ ...m, aportes: r2(m.aportes), resgates: r2(m.resgates), rendimento: r2(m.rendimento), saldo: r2(m.saldo), aplicado: r2(m.aplicado),
+    pct: m.saldo - m.rendimento - m.aportes + m.resgates > 0 ? m.rendimento / (m.saldo - m.rendimento - m.aportes + m.resgates) : null }));
+}
+
+/** Taxa anual que a regra dá hoje (último índice conhecido) */
+export function taxaAnual(inv, ind = {}) {
+  const p = Number(inv.percentual || 0);
+  const ult = (mapa) => { if (!mapa || !mapa.size) return null; const k = [...mapa.keys()].sort().pop(); return mapa.get(k); };
+  if (inv.indexador === 'PRE') return p / 100;
+  if (inv.indexador === 'IPCA') { const m = ult(ind.IPCA) ?? 0.4; return Math.pow(1 + m / 100, 12) * (1 + p / 100) - 1; }
+  const d = ult(ind[inv.indexador]); if (d == null) return null;
+  return Math.pow(1 + (d / 100) * (p / 100), 252) - 1;
+}
+
+/**
+ * Projeção mês a mês a partir do saldo de hoje: taxa anual constante + aporte mensal opcional.
+ * IR estimado no resgate pela idade média (simplificado: 15% se o horizonte passar de 2 anos).
+ */
+export function projetar({ saldo, aplicado, taxa, meses, aporteMensal = 0, cobraIR = true, inicio, meta = null }) {
+  const fm = Math.pow(1 + (taxa || 0), 1 / 12) - 1;
+  const out = []; let s = saldo, a = aplicado, metaEm = meta && saldo >= meta ? inicio : null;
+  for (let i = 1; i <= meses; i++) {
+    s = s * (1 + fm) + aporteMensal; a += aporteMensal;
+    const ref = (() => { const [y, m] = inicio.split('-').map(Number); const t = y * 12 + (m - 1) + i; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; })();
+    if (meta && !metaEm && s >= meta) metaEm = ref;
+    out.push({ mes: ref, saldo: r2(s), aplicado: r2(a) });
+  }
+  const fim = out[out.length - 1] || { saldo, aplicado };
+  const ganho = Math.max(0, fim.saldo - fim.aplicado), aliq = !cobraIR ? 0 : meses > 24 ? 0.15 : meses > 12 ? 0.175 : meses > 6 ? 0.2 : 0.225;
+  return { meses: out, saldo: fim.saldo, aplicado: r2(fim.aplicado), rendimento: r2(fim.saldo - fim.aplicado), liquido: r2(fim.saldo - ganho * aliq), aliquota: aliq, metaEm };
+}
+
+/** Lê linhas coladas: "15/01/2025 300,00", "15/01/25 R$ 1.200,50", "20/03/2025 -150" ou "20/03/2025 resgate 150" */
+export function lerAportesColados(texto) {
+  const ok = [], erros = [];
+  for (const bruta of String(texto || '').split(/\r?\n/)) {
+    const l = bruta.trim(); if (!l) continue;
+    const md = l.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+    const resto = md ? l.replace(md[0], ' ') : l;
+    const mv = resto.match(/-?\s*(?:R\$\s*)?\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|-?\s*(?:R\$\s*)?\d+(?:[.,]\d{1,2})?/);
+    if (!md || !mv) { erros.push(bruta); continue; }
+    const ano = md[3].length === 2 ? `20${md[3]}` : md[3];
+    const data = `${ano}-${md[2].padStart(2, '0')}-${md[1].padStart(2, '0')}`;
+    let num = mv[0].replace(/R\$|\s/g, '');
+    const neg = num.startsWith('-'); num = num.replace('-', '');
+    num = /,\d{1,2}$/.test(num) ? num.replace(/\./g, '').replace(',', '.') : num.replace(/,/g, '');
+    const valor = Number(num);
+    const d = dt(data);
+    if (!(valor > 0) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== data) { erros.push(bruta); continue; }
+    ok.push({ data, valor: r2(valor), sinal: neg || /resgate|retirada|saque/i.test(resto) ? -1 : 1 });
+  }
+  return { itens: ok.sort((a, b) => a.data.localeCompare(b.data)), erros };
+}
+
+export const TEXTO_SUSPEITA = {
+  abaixo: 'Saldo real menor que o total aportado: falta lançar algum resgate ou há aporte com data/valor errado?',
+  negativo: 'Rendimento negativo no período: confira se falta lançar um resgate ou se algum aporte está com a data errada.',
+  alto: 'Rendeu mais que o dobro do índice no período: provavelmente falta lançar algum aporte (confira o extrato).',
+};

@@ -8,7 +8,8 @@ export const PALETA = ['#2563eb', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6', '#
 const kfmt = (v) => globalThis.__privacidade ? '***' : (Math.abs(v) >= 1000 ? (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1).replace('.', ',') + 'k' : Math.round(v).toString());
 
 /** Barras agrupadas: series = [{nome, cor, valores[]}], rotulos[] */
-export function barras(rotulos, series, { altura = 220, destaque = -1, linha = null } = {}) {
+export function barras(rotulos, series, { altura = 220, destaque = -1, linha = null, maxRotulos = 0 } = {}) {
+  const cadaR = maxRotulos ? Math.max(1, Math.ceil(rotulos.length / maxRotulos)) : 1;
   const W = 640, H = altura, pe = 44, pb = 26, pt = 10;
   const todos = series.flatMap((s) => s.valores).concat(linha ? linha.valores : []);
   const max = Math.max(1, ...todos);
@@ -26,7 +27,7 @@ export function barras(rotulos, series, { altura = 220, destaque = -1, linha = n
     return `<g class="g-grupo ${i === destaque ? 'g-destaque' : ''}" data-dica="${esc(dica)}">
       <rect x="${x0 - 2}" y="${pt}" width="${passo - 4}" height="${H - pt - pb}" class="g-hover"/>
       ${series.map((s, k) => { const v = s.valores[i]; const y1 = Math.min(y(v), y(0)); return `<rect x="${x0 + folga + k * bw}" y="${y1}" width="${bw - 1}" height="${Math.abs(y(v) - y(0))}" rx="3" fill="${s.cor}"/>`; }).join('')}
-      <text x="${x0 + (passo - 8) / 2}" y="${H - 8}" text-anchor="middle" class="g-rot ${i === destaque ? 'g-rot-forte' : ''}">${esc(r)}</text></g>`;
+      ${i % cadaR === 0 || i === rotulos.length - 1 ? `<text x="${x0 + (passo - 8) / 2}" y="${H - 8}" text-anchor="middle" class="g-rot ${i === destaque ? 'g-rot-forte' : ''}">${esc(r)}</text>` : ''}</g>`;
   }).join('');
   let poli = '';
   if (linha) {
@@ -36,6 +37,36 @@ export function barras(rotulos, series, { altura = 220, destaque = -1, linha = n
   }
   const leg = [...series, ...(linha ? [linha] : [])].map((s) => `<span><i style="background:${s.cor}"></i>${esc(s.nome)}</span>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" class="grafico" role="img">${grade}${grupos}${poli}</svg><div class="legenda">${leg}</div>`;
+}
+
+/**
+ * Linhas/área (v1.6.9): series = [{nome, cor, valores[], area?}], valores nulos não desenham.
+ * A partir do índice `corte` as linhas ficam tracejadas (projeção do futuro).
+ */
+export function linhas(rotulos, series, { altura = 240, corte = null } = {}) {
+  const W = 640, H = altura, pe = 46, pb = 26, pt = 10, n = rotulos.length;
+  const todos = series.flatMap((s) => s.valores).filter((v) => v != null);
+  const max = Math.max(1, ...todos), min = Math.min(0, ...todos);
+  const x = (i) => pe + (n <= 1 ? 0 : (W - pe - 8) * (i / (n - 1)));
+  const y = (v) => pt + (H - pt - pb) * ((max - v) / (max - min || 1));
+  const marcas = [0, max * 0.25, max * 0.5, max * 0.75, max];
+  const grade = marcas.map((v) => `<line x1="${pe}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="g-grade"/><text x="${pe - 6}" y="${y(v) + 4}" text-anchor="end" class="g-rot">${kfmt(v)}</text>`).join('');
+  const cada = Math.max(1, Math.ceil(n / 10));
+  const rots = rotulos.map((r, i) => (i % cada === 0 || i === n - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="g-rot">${esc(r)}</text>` : '')).join('');
+  const caminho = (s, de, ate) => { const pts = []; for (let i = de; i <= ate; i++) if (s.valores[i] != null) pts.push(`${x(i)},${y(s.valores[i])}`); return pts.join(' '); };
+  const c = corte == null ? n - 1 : Math.min(n - 1, corte);
+  const desenho = series.map((s) => {
+    const idx = s.valores.map((v, i) => (v != null ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length) return '';
+    const p1 = caminho(s, idx[0], Math.min(c, idx[idx.length - 1])), p2 = c < idx[idx.length - 1] ? caminho(s, c, idx[idx.length - 1]) : '';
+    const area = s.area && p1 ? `<polygon points="${x(idx[0])},${y(0)} ${p1} ${x(Math.min(c, idx[idx.length - 1]))},${y(0)}" fill="${s.cor}" opacity=".12"/>` : '';
+    return `${area}${p1 ? `<polyline points="${p1}" fill="none" stroke="${s.cor}" stroke-width="2.5" stroke-linejoin="round"/>` : ''}${p2 ? `<polyline points="${p2}" fill="none" stroke="${s.cor}" stroke-width="2.5" stroke-dasharray="6 5"/>` : ''}`;
+  }).join('');
+  const passo = n <= 1 ? W : (W - pe - 8) / (n - 1);
+  const alvos = rotulos.map((r, i) => `<rect x="${x(i) - passo / 2}" y="${pt}" width="${passo}" height="${H - pt - pb}" class="g-hover" data-dica="${esc([r + (corte != null && i > corte ? ' (projeção)' : ''), ...series.filter((s) => s.valores[i] != null).map((s) => `${s.nome}: ${brl(s.valores[i])}`)].join('\n'))}"/>`).join('');
+  const marcaHoje = corte != null && corte < n - 1 ? `<line x1="${x(corte)}" x2="${x(corte)}" y1="${pt}" y2="${H - pb}" stroke="var(--suave)" stroke-dasharray="2 4"/><text x="${x(corte) + 4}" y="${pt + 10}" class="g-rot">hoje</text>` : '';
+  const leg = series.map((s) => `<span><i style="background:${s.cor}"></i>${esc(s.nome)}</span>`).join('') + (marcaHoje ? '<span><i style="background:repeating-linear-gradient(90deg,var(--suave) 0 4px,transparent 4px 7px)"></i>projeção</span>' : '');
+  return `<svg viewBox="0 0 ${W} ${H}" class="grafico" role="img">${grade}${marcaHoje}${desenho}${alvos}${rots}</svg><div class="legenda">${leg}</div>`;
 }
 
 /** Rosca: itens = [{nome, valor, cor?}] */
