@@ -69,36 +69,53 @@ export async function gemini(partes, { schema = null, sistema = null, temperatur
   const agora = Date.now();
   // modelos em pausa vão para o fim (ainda são tentados se sobrar tempo)
   const modelos = [...lista.filter((m) => !(pausa.get(m) > agora)), ...lista.filter((m) => pausa.get(m) > agora)];
-  const corpo = {
+  const base = {
     contents: [...historico, { role: 'user', parts: partes }],
-    generationConfig: { temperature: temperatura, ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}) },
     ...(sistema ? { systemInstruction: { parts: [{ text: sistema }] } } : {}),
   };
-  const body = JSON.stringify(corpo);
+  const gc = { temperature: temperatura, ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}) };
+  // v1.6.9.1: modelos que "pensam" demoravam mais de 25 s com os dados do bot e nada voltava. Pensar pouco = resposta rápida.
+  const corpoDe = (modelo, pensar) => JSON.stringify({ ...base, generationConfig: pensar
+    ? { ...gc, thinkingConfig: /lite/.test(modelo) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' } } : gc });
   const limite = agora + PRAZO_IA_MS;
-  let cota = 0, ocupado = 0, ultimoErro = '';
-  for (const modelo of modelos) {
+  let cota = 0, ocupado = 0, demorou = 0, ultimoErro = '';
+  for (let i = 0; i < modelos.length; i++) {
+    const modelo = modelos[i];
+    const ultimo = i === modelos.length - 1;
+    let pensar = true;
     for (let tentativa = 1; tentativa <= 2; tentativa++) {
       const resta = limite - Date.now();
       if (resta < 3000) break;
+      // cada modelo tem um prazo próprio: se um travar, sobra tempo para os seguintes (o Flash-Lite de reserva tem pelo menos 7 s)
+      const prazo = ultimo ? resta : Math.min(12000, resta - 7000);
+      if (prazo < 3000) break;
+      const t0 = Date.now();
       let r;
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body, signal: AbortSignal.timeout(resta),
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: corpoDe(modelo, pensar), signal: AbortSignal.timeout(prazo),
         });
-      } catch { ultimoErro = `${modelo}: sem resposta`; ocupado++; break; }
+      } catch (err) {
+        const tempo = err?.name === 'TimeoutError';
+        ultimoErro = `${modelo}: ${tempo ? `demorou mais de ${Math.round(prazo / 1000)} s` : `sem resposta (${err?.message || err})`}`;
+        console.warn('gemini', ultimoErro);
+        if (tempo) { demorou++; pausa.set(modelo, Date.now() + 5 * 60 * 1000); } else ocupado++;
+        break;
+      }
       if (r.ok) {
         pausa.delete(modelo);
         const j = await r.json();
-        const texto = (j?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || '').join('').trim();
-        if (!texto) { ultimoErro = `${modelo}: resposta vazia`; break; }
+        const texto = (j?.candidates?.[0]?.content?.parts || []).filter((p) => !p?.thought).map((p) => p?.text || '').join('').trim();
+        console.log('gemini ok', modelo, `${Date.now() - t0} ms`);
+        if (!texto) { ultimoErro = `${modelo}: resposta vazia (${j?.candidates?.[0]?.finishReason || j?.promptFeedback?.blockReason || '?'})`; console.warn('gemini', ultimoErro); break; }
         if (!schema) return { texto, modelo, uso: j.usageMetadata || null };
         try { return { json: JSON.parse(texto.replace(/```[a-z]*\n?/gi, '')), modelo, uso: j.usageMetadata || null }; }
         catch { ultimoErro = `${modelo}: JSON inválido`; break; }
       }
-      const txt = (await r.text()).slice(0, 200);
+      const txt = (await r.text()).slice(0, 300);
       ultimoErro = `${modelo} HTTP ${r.status}`;
       if (r.status === 401 || r.status === 403) throw new ErroHttp(502, 'A chave do Gemini foi recusada. Confira GEMINI_API_KEY na Vercel.');
+      if (r.status === 400 && pensar && /think/i.test(txt)) { pensar = false; continue; } // modelo não aceita o ajuste de raciocínio: repete sem ele
       if (r.status === 404 || r.status === 400) { console.warn('gemini', modelo, r.status, txt); break; }
       if (r.status === 429) { cota++; pausa.set(modelo, Date.now() + 15 * 60 * 1000); break; } // cota acabou: não insiste, passa para o próximo
       ocupado++;
@@ -108,9 +125,11 @@ export async function gemini(partes, { schema = null, sistema = null, temperatur
     }
   }
   console.warn('gemini falhou:', ultimoErro);
-  const e = new ErroHttp(503, cota && !ocupado
+  const e = new ErroHttp(503, cota && !ocupado && !demorou
     ? 'O limite grátis da IA do Google acabou por hoje (volta por volta das 05:00).'
-    : 'A IA do Google está sobrecarregada agora. Tente de novo em alguns minutos.');
+    : demorou && !ocupado
+      ? 'A IA do Google demorou demais para responder. Tente de novo; se repetir, faça uma pergunta mais curta.'
+      : 'A IA do Google está sobrecarregada agora. Tente de novo em alguns minutos.');
   e.iaIndisponivel = true;
   throw e;
 }

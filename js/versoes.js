@@ -1,6 +1,15 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.9.1', data: '2026-11-30', titulo: 'Correção: IA do bot respondendo de novo',
+    novidades: [],
+    correcoes: [
+      'Bot do Telegram: o Gemini estava demorando mais de 25 s para pensar e nenhuma resposta voltava (o aviso dizia “sobrecarregada”, mas não era). Agora a IA pensa pouco antes de responder, cada modelo tem prazo próprio e, se um travar, o Flash-Lite de reserva responde a tempo — assim o bot volta a aprender as perguntas novas.',
+      'Mensagem certa para cada caso: “demorou demais”, “limite grátis acabou” ou “sobrecarregada”. O log da Vercel agora mostra o tempo e o motivo de cada tentativa.',
+      'Para responder mais rápido, o bot envia à IA os lançamentos dos últimos 45 dias (antes 75). Totais dos 6 meses continuam indo.',
+    ],
+  },
+  {
     versao: '1.6.9', data: '2026-11-30', titulo: 'Investimentos: cofrinhos que rendem sozinhos',
     novidades: [
       '🐷 Cofrinhos e caixinhas de qualquer instituição (Mercado Pago, Nubank, PicPay, Inter…): em Patrimônio → Investimentos, botão “+ Cofrinho” com nome, instituição, meta (barra de progresso) e o primeiro aporte com a data.',

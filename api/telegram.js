@@ -187,7 +187,7 @@ async function responderPergunta(ctx, chat, pergunta) {
     if (modelo && await enviarLocal(responderModelo(d, modelo, pergunta))) return;
   }
 
-  const contexto = contextoIA(d, { meses: 6, lancamentosDias: 75 });
+  const contexto = contextoIA(d, { meses: 6, lancamentosDias: 45 });
   let json;
   try {
     ({ json } = await gemini([{ text: pergunta.slice(0, 2000) }], {
