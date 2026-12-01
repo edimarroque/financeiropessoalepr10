@@ -1,7 +1,7 @@
 // Tela: Patrimônio — visão geral, metas, investimentos, dívidas/empréstimos e projeção de saldo (v1.5)
 import * as db from '../db.js';
 import { S, recarregarExtras, recarregarLancamentos, nomeCategoria } from '../state.js';
-import { hoje, fmtData, arred, progressoMeta, mesesParaQuitar, projecaoSaldo, nomeMes, partes, MESES_CURTOS, montar, mesDe } from '../calc.js';
+import { hoje, fmtData, arred, somarMeses, progressoMeta, mesesParaQuitar, projecaoSaldo, nomeMes, partes, MESES_CURTOS, montar, mesDe } from '../calc.js';
 import { esc, brl, pct, numero, modal, toast, confirmar, comCarregando, barra } from '../ui.js';
 import { barras, rosca, linhas, PALETA } from '../components/graficos.js';
 import { composicao, saldoContaBRL, contaNoPatrimonio, registrarPatrimonio, valorInvEm, meuInv, ajusteTerceiro, gravarAjusteTerceiro } from '../servicos/patrimonio.js';
@@ -9,6 +9,7 @@ import { automatico, calcularInv, atualizarIndices, ultimosIndices, mapasIndices
 import { descreverRegra, NOMES_INDEXADOR, TEXTO_SUSPEITA, resumoMensal, taxaAnual, projetar, lerAportesColados, lerPeriodos, textoPeriodos } from '../rendimento.js';
 import { emReais, moedaFmt, cotacaoUSD } from '../servicos/cotacao.js';
 import { abrirEmojis, CORES } from '../components/visual.js';
+import { SUBTIPO_PIC, ehPic, resumoPic, picDoLancamento, comoAportePic, aportesFaltantes } from '../pic.js';
 
 let aba = 'visao';
 let horizonte = 6;
@@ -17,7 +18,7 @@ const CLASSES = { renda_fixa: ['🏦', 'Renda fixa'], renda_variavel: ['📈', '
 const SUBTIPOS = {
   renda_fixa: ['Cofrinho/Caixinha', 'CDB', 'Tesouro Selic', 'Tesouro IPCA+', 'Tesouro Prefixado', 'LCI', 'LCA', 'CRI/CRA', 'Debênture', 'Poupança', 'Conta remunerada', 'Fundo RF'],
   renda_variavel: ['Ações', 'FII', 'ETF', 'BDR', 'Stocks (EUA)', 'REIT', 'Fundo de ações'],
-  cripto: ['Bitcoin', 'Ethereum', 'Stablecoin', 'Outra cripto'], previdencia: ['PGBL', 'VGBL'], outro: ['Outro'],
+  cripto: ['Bitcoin', 'Ethereum', 'Stablecoin', 'Outra cripto'], previdencia: ['PGBL', 'VGBL'], outro: [SUBTIPO_PIC, 'Outro'],
 };
 const TIPOS_DIVIDA = { emprestimo: 'Empréstimo', financiamento: 'Financiamento', cartao: 'Parcelamento de cartão', pessoa: 'Pessoa', consignado: 'Consignado', outro: 'Outro' };
 
@@ -230,13 +231,14 @@ function investimentos(el, rerender) {
   const ult = ultimosIndices();
   const linha = (i, base) => { const a = atual(i), ap = aplicado(i), g = a - ap, pr = ap ? g / ap : 0, r = calc.get(i.id), conf = r ? ultimaConferencia(i) : null;
     const info = r ? [descreverRegra(i), i.instituicao, conf ? `conferido ${fmtData(conf.data)}` : 'sem conferência'].filter(Boolean).join(' · ')
+      : ehPic(i) ? (() => { const p = resumoPic(i, S.invHist); return [i.instituicao, `${p.pagas}/${p.total || '?'} parcelas`, p.termino ? `termina ${fmtData(p.termino)}` : '', `saldo ${fmtData(p.saldoData)}`].filter(Boolean).join(' · '); })()
       : [i.subtipo, i.instituicao, i.rentabilidade].filter(Boolean).join(' · ') + `${i.vencimento ? ` · vence ${fmtData(i.vencimento)}` : ''} · atualizado ${fmtData(i.atualizado_em)}`;
     return `<tr data-inv="${i.id}"><td><b>${esc(i.nome)}</b>${r ? ' <span class="pill" title="Rendimento calculado sozinho">🤖 automático</span>' : ''}${i.terceiro ? ` <span class="pill pill-amarela" title="Não entra no seu patrimônio">🤝 ${esc(i.terceiro_de || 'de terceiros')}</span>` : ''}<br><small>${esc(info)}</small>
         ${i.meta ? `<div class="meta-inv">${barra(a, Number(i.meta))}<small>meta ${brl(i.meta)} · ${pct(Math.min(1, a / Number(i.meta)))}</small></div>` : ''}</td>
       <td class="num"><b>${r ? '≈ ' : ''}${moedaFmt(a, i.moeda)}</b>${i.moeda === 'USD' ? `<br><small>${brl(emReais(a, 'USD'))}</small>` : ''}${r ? `<br><small class="${r.rendHoje >= 0 ? 'pos' : 'neg'}">${sinalBrl(r.rendHoje)} hoje${i.saldo_base === 'liquido' ? ' (líquido)' : ''}</small>${textoIR(i, r)}` : ''}</td>
       <td class="num opc">${moedaFmt(ap, i.moeda)}</td>
       <td class="num ${g >= 0 ? 'pos' : 'neg'}">${(pr * 100).toFixed(r ? 2 : 1).replace('.', ',')}%</td>
-      <td class="num acoes-linha">${r ? `<button class="btn btn-peq" data-calculo="${i.id}" title="Ver cálculo dia a dia">🧮</button>` : ''}<button class="btn btn-peq" data-atualizar="${i.id}" title="${r ? 'Informar saldo real' : 'Atualizar valor'}">🔄</button><button class="btn btn-peq" data-aporte="${i.id}" title="Aporte/resgate">±</button><button class="btn btn-peq" data-editar="${i.id}" title="Editar">✎</button></td></tr>`; };
+      <td class="num acoes-linha">${r ? `<button class="btn btn-peq" data-calculo="${i.id}" title="Ver cálculo dia a dia">🧮</button>` : ''}${ehPic(i) ? `<button class="btn btn-peq" data-pic="${i.id}" title="Parcelas, saldo e evolução do PIC">🎟️</button>` : ''}<button class="btn btn-peq" data-atualizar="${i.id}" title="${r ? 'Informar saldo real' : 'Atualizar valor'}">🔄</button><button class="btn btn-peq" data-aporte="${i.id}" title="Aporte/resgate">±</button><button class="btn btn-peq" data-editar="${i.id}" title="Editar">✎</button></td></tr>`; };
   const tabela = (lista) => `<div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Aplicação</th><th class="num">Atual</th><th class="num opc">Aplicado</th><th class="num">Rend.</th><th></th></tr></thead><tbody>${lista.map(linha).join('')}</tbody></table></div>`;
   const tD = soma(deles, atual), aD = soma(deles, aplicado), gD = tD - aD;
   const hD = deles.filter((i) => calc.has(i.id)).reduce((s, i) => s + calc.get(i.id).rendHoje, 0);
@@ -267,6 +269,7 @@ function investimentos(el, rerender) {
   el.querySelectorAll('[data-atualizar]').forEach((b) => b.onclick = () => { const i = achar(b.dataset.atualizar); (automatico(i) ? formSaldoReal : formAtualizarInv)(i, rerender); });
   el.querySelectorAll('[data-aporte]').forEach((b) => b.onclick = () => formAporte(achar(b.dataset.aporte), rerender));
   el.querySelectorAll('[data-calculo]').forEach((b) => b.onclick = () => verCalculo(achar(b.dataset.calculo), rerender));
+  el.querySelectorAll('[data-pic]').forEach((b) => b.onclick = () => verPic(achar(b.dataset.pic), rerender));
   const bi = el.querySelector('[data-atualizar-indices]');
   if (bi) bi.onclick = async () => { const n = await comCarregando(bi, () => atualizarIndices(true)); toast(n ? `${n} valor(es) novos do Banco Central.` : 'Índices já estão em dia.'); rerender(); };
 }
@@ -285,6 +288,18 @@ function formInvest(i, rerender, cofrinho = false) {
       <div class="linha2"><label>Instituição <input name="inst" maxlength="60" list="lista-inst" value="${esc(i?.instituicao || '')}" placeholder="Mercado Pago, Nubank, PicPay, Inter…"></label>
         <label>Moeda <select name="moeda"><option value="BRL">R$ Real</option><option value="USD" ${i?.moeda === 'USD' ? 'selected' : ''}>US$ Dólar</option></select></label></div>
       <datalist id="lista-inst">${INSTITUICOES.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <fieldset class="regra-auto" data-pic-campos ${ehPic(i) ? '' : 'hidden'}>
+        <p class="dica">🎟️ Capitalização (PIC): cada débito do extrato da conta abaixo com o texto indicado vira aporte no PIC (transferência, não despesa).</p>
+        <div class="linha2"><label>Conta que paga <select name="picConta"><option value="">—</option>${opcoesContas(i?.conta_id)}</select></label>
+          <label>Nº do título <input name="picTitulo" maxlength="30" value="${esc(i?.pic_titulo || '')}" placeholder="Ex.: 00108815"></label></div>
+        <div class="linha2"><label>Valor da parcela <input name="picParcela" inputmode="decimal" value="${i?.pic_parcela ? String(Number(i.pic_parcela)).replace('.', ',') : ''}" placeholder="96,90"></label>
+          <label>Total de parcelas <input name="picTotal" inputmode="numeric" value="${i?.pic_total || ''}" placeholder="60"></label></div>
+        <div class="linha2"><label>1ª parcela <input type="date" name="picInicio" value="${i?.pic_inicio || ''}"></label>
+          <label>Texto no extrato <input name="picPadrao" maxlength="30" value="${esc(i?.pic_padrao || 'CAP PIC')}"></label></div>
+        ${i ? '' : `<div class="linha2"><label>Parcelas já pagas <input name="picPagas" inputmode="numeric" placeholder="Ex.: 28"></label>
+          <label>Saldo do título hoje <small>(opcional)</small><input name="picSaldo" inputmode="decimal"></label></div>
+        <p class="dica">As parcelas já pagas entram como aportes mensais a partir da 1ª parcela.</p>`}
+      </fieldset>
       <label class="check"><input type="checkbox" name="terceiro" ${i?.terceiro ? 'checked' : ''}> 🤝 Dinheiro de outra pessoa (não entra no meu patrimônio)</label>
       <label data-de-quem ${i?.terceiro ? '' : 'hidden'}>De quem <input name="terceiroDe" maxlength="60" value="${esc(i?.terceiro_de || '')}" placeholder="Ex.: Maria (mãe)"></label>
       <label class="check"><input type="checkbox" name="auto" ${auto ? 'checked' : ''}> 🤖 Calcular o rendimento sozinho pela regra da instituição</label>
@@ -316,7 +331,10 @@ function formInvest(i, rerender, cofrinho = false) {
       <div class="acoes">${i ? '<button type="button" class="btn btn-perigo" data-excluir>Excluir</button>' : ''}<span class="espaco"></span><button class="btn btn-primario">Salvar</button></div>
     </form>`, (el, fechar) => {
     const f = el.querySelector('form');
-    f.classe.onchange = () => { f.subtipo.innerHTML = subs(f.classe.value); };
+    const picOn = () => { const p = f.subtipo.value === SUBTIPO_PIC; el.querySelector('[data-pic-campos]').hidden = !p;
+      el.querySelectorAll('[data-rot-apl]').forEach((x) => x.closest('.linha2').hidden = p && !i); if (f.aplicado && !i) f.aplicado.required = !p; f.auto.closest('label').hidden = p; if (p) { f.auto.checked = false; alternar(); } };
+    f.classe.onchange = () => { f.subtipo.innerHTML = subs(f.classe.value); picOn(); };
+    f.subtipo.onchange = picOn;
     const alternar = () => {
       const a = f.auto.checked;
       el.querySelector('[data-regra]').hidden = !a;
@@ -325,6 +343,7 @@ function formInvest(i, rerender, cofrinho = false) {
       const ra = el.querySelector('[data-rot-apl]'); if (ra) ra.textContent = a ? 'Primeiro aporte' : 'Valor aplicado';
     };
     f.auto.onchange = alternar;
+    if (ehPic(i)) picOn();
     f.terceiro.onchange = () => { el.querySelector('[data-de-quem]').hidden = !f.terceiro.checked; if (f.terceiro.checked) f.terceiroDe.focus(); };
     f.indexador.onchange = () => { const v = f.indexador.value; el.querySelector('[data-rot-pct]').textContent = v === 'PRE' ? 'Taxa (% ao ano)' : v === 'IPCA' ? 'IPCA + (% ao ano)' : '% do índice'; if (v === 'PRE' || v === 'IPCA') { if (f.percentual.value === '100') f.percentual.value = ''; } else if (!f.percentual.value) f.percentual.value = '100'; };
     f.onsubmit = async (e) => {
@@ -345,6 +364,20 @@ function formInvest(i, rerender, cofrinho = false) {
         limite_valor: a && limV ? limV : null, pct_acima: a ? pAcima : null, periodos: a && per.itens.length ? per.itens : null,
         terceiro: f.terceiro.checked, terceiro_de: f.terceiro.checked ? (f.terceiroDe.value.trim() || null) : null };
       if (dados.terceiro && !dados.terceiro_de) return toast('Informe de quem é o dinheiro.', 'erro');
+      const pic = dados.subtipo === SUBTIPO_PIC; let picHist = null;
+      if (pic) {
+        const parc = numero(f.picParcela.value), tot = parseInt(f.picTotal.value, 10);
+        if (!(parc > 0) || !(tot > 0) || !f.picInicio.value || !f.picConta.value) return toast('PIC: informe conta, parcela, total de parcelas e data da 1ª.', 'erro');
+        Object.assign(dados, { conta_id: f.picConta.value, pic_titulo: f.picTitulo.value.trim() || null, pic_parcela: parc, pic_total: tot, pic_inicio: f.picInicio.value,
+          pic_padrao: f.picPadrao.value.trim() || 'CAP PIC', indexador: null, percentual: null, cofrinho: false, rentabilidade: dados.rentabilidade || 'Capitalização' });
+        if (!i) {
+          const n = f.picPagas.value.trim() ? parseInt(f.picPagas.value, 10) : 0, sal = f.picSaldo.value.trim() ? numero(f.picSaldo.value) : null;
+          if (!(n >= 0 && n <= tot) || (sal != null && !(sal >= 0))) return toast('PIC: parcelas pagas ou saldo inválidos.', 'erro');
+          const pago = arred(n * parc);
+          picHist = { n, parc, sal };
+          Object.assign(dados, { valor_aplicado: pago, valor_atual: sal ?? pago, atualizado_em: hoje() });
+        }
+      } else Object.assign(dados, { conta_id: null, pic_titulo: null, pic_parcela: null, pic_total: null, pic_inicio: null, pic_padrao: null });
       // mudou de dono (meu ↔ terceiros): mostra os meses já gravados do histórico que mudam e só grava com confirmação
       let ajuste = [];
       if (i && !!i.terceiro !== dados.terceiro) {
@@ -358,7 +391,7 @@ function formInvest(i, rerender, cofrinho = false) {
         }
       }
       let apl = null, atu = null, saldoHoje = null;
-      if (f.aplicado) {
+      if (f.aplicado && !picHist) {
         apl = numero(f.aplicado.value);
         atu = !a && f.atual?.value.trim() ? numero(f.atual.value) : apl;
         saldoHoje = a && f.saldoHoje?.value.trim() ? numero(f.saldoHoje.value) : null;
@@ -373,11 +406,17 @@ function formInvest(i, rerender, cofrinho = false) {
           if (ajuste.length) await gravarAjusteTerceiro(ajuste);
         } else {
           const [n] = await db.inserir('investimentos', [dados]);
+          if (picHist) {
+            const hist = Array.from({ length: picHist.n }, (_, k) => ({ investimento_id: n.id, data: somarMeses(dados.pic_inicio, k), valor_atual: 0, aporte: picHist.parc, tipo: 'aporte' }));
+            if (picHist.sal != null) hist.push({ investimento_id: n.id, data: hoje(), valor_atual: picHist.sal, aporte: 0, tipo: 'saldo' });
+            if (hist.length) await db.inserir('investimentos_historico', hist);
+          } else {
           const dt = a ? f.dataApl.value : hoje();
           const hist = [{ investimento_id: n.id, data: dt, valor_atual: apl, aporte: apl, tipo: 'aporte' }];
           if (saldoHoje != null) hist.push({ investimento_id: n.id, data: hoje(), valor_atual: saldoHoje, aporte: 0, tipo: 'saldo' });
           if (!a) hist[0].valor_atual = atu;
           await db.inserir('investimentos_historico', hist);
+          }
         }
         await recarregarExtras();
         if (a) await atualizarIndices(true).catch((er) => toast(`Índices do Banco Central: ${er.message}`, 'erro'));
@@ -549,6 +588,59 @@ function verCalculo(i, rerender) {
     };
     el.querySelectorAll('[data-calc-aba]').forEach((b) => b.onclick = () => { abaCalc = b.dataset.calcAba; desenhar(); });
     desenhar();
+  });
+}
+
+// ---------- v1.6.10.2: PIC (capitalização) — parcelas, saldo, desconto e evolução ----------
+/** Lançamentos "CAP PIC" ainda gravados como despesa (antes → depois), para ligar ao PIC só com confirmação */
+const picPendentes = (i) => S.lancs.filter((l) => !l.investimento_id && picDoLancamento(l, [i])).sort((a, b) => a.data_pagamento.localeCompare(b.data_pagamento));
+async function ligarPic(i, lista) {
+  for (const l of lista) { const n = comoAportePic(l, i); await db.atualizar('lancamentos', l.id, { tipo: n.tipo, investimento_id: i.id, conta_destino_id: null, categoria_id: null }); }
+  const novos = aportesFaltantes(i, S.invHist, lista.map((l) => comoAportePic(l, i)));
+  if (novos.length) {
+    await db.inserir('investimentos_historico', novos);
+    await db.atualizar('investimentos', i.id, { valor_aplicado: arred(Number(i.valor_aplicado) + novos.reduce((t, h) => t + h.aporte, 0)) });
+  }
+  return novos.length;
+}
+function verPic(i, rerender) {
+  const p = resumoPic(i, S.invHist), pend = picPendentes(i), ligados = S.lancs.filter((l) => l.investimento_id === i.id).length;
+  const conta = S.contas.find((c) => c.id === i.conta_id);
+  const pctDif = p.pago ? p.diferenca / p.pago : 0;
+  const rot = p.meses.map((m) => rotMes(m.mes));
+  modal(`🎟️ ${i.nome}`, `
+    <div class="pic-tela">
+      <p class="dica">${esc([i.instituicao, i.pic_titulo ? `título ${i.pic_titulo}` : '', conta ? `débito na ${conta.nome} (“${i.pic_padrao || 'CAP PIC'}”)` : '', i.vencimento ? `vencimento do título ${fmtData(i.vencimento)}` : ''].filter(Boolean).join(' · '))}</p>
+      <div class="pic-contador"><div><b data-pic-cont>${p.pagas}/${p.total}</b><small>parcelas pagas · ${pct(p.pctPago)}</small></div>${barra(p.pagas, p.total)}</div>
+      <div class="resumo-linha">
+        <div><small>Total pago</small><b>${brl(p.pago)}</b><span class="dica">${p.pagas} × ${brl(p.parcela)}</span></div>
+        <div><small>Falta pagar</small><b>${brl(p.faltaValor)}</b><span class="dica">${p.faltam} parcela(s)</span></div>
+        <div><small>Última parcela</small><b>${p.termino ? fmtData(p.termino) : '—'}</b><span class="dica">${p.proxima ? `próxima ${fmtData(p.proxima)}` : 'quitado'}</span></div>
+        <div><small>Contrato</small><b>${brl(p.totalContrato)}</b><span class="dica">${p.total} × ${brl(p.parcela)}</span></div></div>
+      <div class="resumo-linha">
+        <div><small>Saldo do título</small><b>${brl(p.saldo)}</b><span class="dica">em ${fmtData(p.saldoData)} <button class="btn-link" data-pic-saldo>🔄 saldo real</button></span></div>
+        <div><small>Diferença pago × saldo</small><b class="${cl(p.diferenca)}" data-pic-dif>${sinalBrl(p.diferenca)}</b><span class="dica">${p.diferenca < 0 ? `desconto de ${pctTxt(-pctDif)} (carregamento do título)` : 'saldo acima do pago'}</span></div></div>
+      ${p.atrasadas ? `<p class="aviso">⚠️ Pela data da 1ª parcela, ${p.esperadas} já deveriam estar pagas — faltam ${p.atrasadas} no app. Importe o extrato da ${esc(conta?.nome || 'conta')} ou lance pelo botão ±.</p>` : ''}
+      ${pend.length ? `<section class="cartao-bloco" data-pic-pend><h3>🔗 ${pend.length} débito(s) “${esc(i.pic_padrao || 'CAP PIC')}” ainda contados como despesa</h3>
+        <p class="dica">Confira antes/depois. Ao confirmar, viram transferência para o PIC (saem das despesas; o saldo da conta não muda). A parcela do mês que já estiver no PIC não é contada de novo.</p>
+        <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th>Antes</th><th>Depois</th></tr></thead><tbody>
+        ${pend.map((l) => `<tr><td>${fmtData(l.data_pagamento)}</td><td>${esc(l.descricao)}</td><td class="num">${brl(l.valor)}</td><td>${l.tipo === 'saida' ? `Despesa · ${esc(nomeCategoria(l.categoria_id) || 'sem categoria')}` : 'Transferência sem destino'}</td><td>↔️ Transferência → 🎟️ ${esc(i.nome)}</td></tr>`).join('')}
+        </tbody></table></div><div class="acoes"><span class="espaco"></span><button class="btn btn-primario" data-pic-ligar>Transformar em aporte no PIC</button></div></section>` : ''}
+      <p class="dica">${ligados} débito(s) do extrato ligado(s) a este PIC. Os próximos “${esc(i.pic_padrao || 'CAP PIC')}” importados já entram como aporte, sem duplicar.</p>
+      <h3>📈 Evolução mês a mês</h3>
+      ${p.meses.length > 1 ? linhas(rot, [{ nome: 'Pago acumulado', cor: '#6366f1', valores: p.meses.map((m) => m.pagoAcum), area: true }, { nome: 'Saldo do título (real)', cor: '#10b981', valores: p.meses.map((m) => m.saldo) }]) : ''}
+      <div class="tabela-rolagem"><table class="tabela" data-pic-meses><thead><tr><th>Mês</th><th class="num">Parcela</th><th class="num">Nº</th><th class="num">Pago acumulado</th><th class="num">Saldo real</th><th class="num">Diferença</th></tr></thead><tbody>
+      ${p.meses.slice().reverse().map((m) => `<tr><td>${rotMes(m.mes)} ${m.mes.slice(0, 4)}</td><td class="num">${m.qtd ? brl(m.parcela) : '—'}</td><td class="num">${m.qtd ? `${m.num}/${p.total}` : ''}</td><td class="num">${brl(m.pagoAcum)}</td><td class="num">${m.saldo != null ? brl(m.saldo) : '—'}</td><td class="num ${m.saldo != null ? cl(m.saldo - m.pagoAcum) : ''}">${m.saldo != null ? sinalBrl(m.saldo - m.pagoAcum) : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+    </div>`, (el, fechar) => {
+    el.querySelector('[data-pic-saldo]').onclick = () => { fechar(); formAtualizarInv(i, rerender); };
+    const bl = el.querySelector('[data-pic-ligar]');
+    if (bl) bl.onclick = async () => {
+      const novos = aportesFaltantes(i, S.invHist, pend.map((l) => comoAportePic(l, i)));
+      if (!(await confirmar('Transformar em aporte no PIC?', `${pend.length} lançamento(s) deixam de ser despesa e viram transferência para “${esc(i.nome)}”. ${novos.length ? `${novos.length} parcela(s) nova(s) entram no PIC (${novos.map((h) => fmtData(h.data)).join(', ')}).` : 'As parcelas desses meses já estão no PIC: nenhuma parcela nova.'}`, [{ valor: 'sim', rotulo: 'Confirmar', classe: 'btn-primario' }]))) return;
+      await comCarregando(bl, async () => { await ligarPic(i, pend); await recarregarLancamentos(); await recarregar(); });
+      toast(`${pend.length} débito(s) ligado(s) ao PIC.`); fechar(); rerender(); verPic(S.investimentos.find((x) => x.id === i.id), rerender);
+    };
   });
 }
 

@@ -1,6 +1,17 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.10.2', data: '2026-12-01', titulo: 'PIC Itaú completo',
+    novidades: [
+      '🎟️ Novo tipo “Capitalização (PIC)” em Investimentos (classe Outros): conta que paga, nº do título, valor da parcela, total de parcelas, data da 1ª e o texto do extrato (padrão “CAP PIC”). No cadastro novo dá para informar quantas parcelas já foram pagas — elas entram como aportes mensais.',
+      '🎟️ Tela do PIC (botão 🎟️ na linha): contador de parcelas (ex.: 28/60) com barra, total pago, quanto falta (valor e nº de parcelas), data da última parcela, saldo do título (🔄 saldo real), diferença pago × saldo (desconto) e evolução mês a mês em gráfico e tabela.',
+      '🔗 Todo “CAP PIC” da conta ligada vira transferência/aporte no PIC (não despesa) — nas próximas importações isso é automático, uma parcela por mês, sem duplicar.',
+    ],
+    correcoes: [
+      'Os “CAP PIC” que já estavam gravados como despesa não foram alterados sozinhos: a tela do PIC lista cada um com antes/depois e só converte com a sua confirmação.',
+    ],
+  },
+  {
     versao: '1.6.10.1', data: '2026-12-01', titulo: 'Conta de benefício fora do patrimônio',
     novidades: [
       '🍽️ Conta de benefício (ex.: Ticket Alimentação): em Cadastros → Contas → ✎, marque “Conta de benefício”. Ela continua recebendo o crédito e pagando as compras normalmente, mas o saldo dela não entra no patrimônio líquido, no “Saldo nas contas hoje” do Painel nem na projeção de saldo. O valor aparece à parte, como “🍽️ em benefícios”.',
@@ -284,7 +295,7 @@ export const VERSOES = [
 ];
 
 export const PROXIMAS = [
-  '⏭️ v1.6.9 (continuação): atualizar caixinha pelo Telegram ou print (Gemini, com prévia), Tesouro Direto e dólar PTAX da Nomad; página Investimentos separada com filtros, rendimento × CDI e “Onde está meu dinheiro”; rendimentos como receita; reconhecer PIC e aplicações nos extratos; Rico/XP pela B3, fundos/previdência por PDF e conferência de caixa mensal.',
+  '⏭️ v1.6.9 (continuação): atualizar caixinha pelo Telegram ou print (Gemini, com prévia), Tesouro Direto e dólar PTAX da Nomad; página Investimentos separada com filtros, rendimento × CDI e “Onde está meu dinheiro”; rendimentos como receita; reconhecer aplicações nos extratos; Rico/XP pela B3, fundos/previdência por PDF e conferência de caixa mensal.',
   '⏭️ v1.6.11: checklist semanal de importações por conta/cartão/investimento, Drive sem cópias “(2)” e tela Histórico de importações.',
   '⏭️ v1.6.12: alerta de cheque especial no Telegram, atualização ao vivo, botão “É necessário para mim” e painel “Onde estou perdendo dinheiro”.',
   '💡 Continue anotando ideias no campo “Sugestões de melhorias” acima — cada item vira uma versão nova.',

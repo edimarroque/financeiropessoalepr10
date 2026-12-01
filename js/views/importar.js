@@ -1,6 +1,7 @@
 // Tela: Importar (fatura PDF, extrato OFX, CSV de banco e migração da planilha)
 import * as db from '../db.js';
-import { S, recarregarLancamentos, recarregarLotes, recarregarCadastros, cartaoPorId, contaPorId } from '../state.js';
+import { S, recarregarLancamentos, recarregarLotes, recarregarCadastros, recarregarExtras, cartaoPorId, contaPorId } from '../state.js';
+import { ehPic, picDoLancamento, comoAportePic, aportesFaltantes } from '../pic.js';
 import { prefs, salvarPrefs } from '../prefs.js';
 import { hoje, fmtData, somarMeses, somarDias, faturaDoPagamento, faturasParaPagamento, saldoConta, fatura, vencimentosDoCartao, vencimentoAtual, fechamentoDoVencimento, arred, aConfirmar, CORTE_PLANILHA, diasEntre } from '../calc.js';
 import { esc, brl, toast, confirmar, comCarregando } from '../ui.js';
@@ -12,6 +13,7 @@ import { lerCSV, lerOFX, textoDoPDF, itensDaFatura, lerPdfComIA, lerImagensComIA
 let imp = null;
 // de onde veio o arquivo escolhido (Caixa de entrada do Drive/Telegram) e o próprio arquivo (para guardar o original no Drive)
 let origemArquivo = null, arquivoAtual = null;
+let picAviso = 0;
 let caixa = null; // itens da Caixa de entrada (carregados sob demanda)
 
 const ORIGEM_ROT = { fatura_pdf: '📄 Fatura PDF', extrato_pdf: '📄 Extrato PDF', print: '📸 Print/foto', ofx: '🏦 Extrato OFX', csv: '📑 CSV', planilha: '📊 Planilha/CSV do app' };
@@ -642,6 +644,7 @@ function statusPagamento(l) {
 }
 
 function rotDestinoApp(l) {
+  if (l.tipo === 'transferencia' && l.investimento_id) return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → 🎟️ ${S.investimentos.find((i) => i.id === l.investimento_id)?.nome || 'investimento'}`;
   if (l.tipo === 'transferencia') return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → ${contaPorId(l.conta_destino_id)?.nome || '?'}`;
   if (l.tipo === 'pagamento_fatura') return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → 💳 ${cartaoPorId(l.cartao_id)?.nome || '?'}`;
   return l.cartao_id ? `💳 ${cartaoPorId(l.cartao_id)?.nome || '?'}` : `🏦 ${contaPorId(l.conta_id)?.nome || '?'}`;
@@ -685,8 +688,20 @@ async function gravar(botao, el) {
         ...(l.tipo === 'pagamento_fatura' ? { fatura_venc: l.fatura_venc || null } : {}),
       };
     });
+    // v1.6.10.2: "CAP PIC" da conta ligada ao PIC entra como transferência/aporte no PIC (não despesa)
+    const pics = S.investimentos.filter(ehPic);
+    let picN = 0;
+    registros.forEach((r, k) => { const inv = picDoLancamento(r, pics); if (inv) { registros[k] = comoAportePic(r, inv); picN++; } });
     try {
       await db.inserir('lancamentos', registros);
+      for (const inv of pics) {
+        const novos = aportesFaltantes(inv, S.invHist, registros);
+        if (novos.length) {
+          await db.inserir('investimentos_historico', novos);
+          await db.atualizar('investimentos', inv.id, { valor_aplicado: arred(Number(inv.valor_aplicado) + novos.reduce((t, h) => t + h.aporte, 0)) });
+        }
+      }
+      if (picN) { picAviso = picN; await recarregarExtras(); }
       if (juntas.length) await confirmarJuntas();
       await quitarFaturas(registros);
       // fatura importada depois do pagamento (que veio do extrato sem achar a fatura): liga os dois agora
@@ -709,7 +724,8 @@ async function gravar(botao, el) {
     }
     await Promise.all([recarregarLancamentos(), recarregarLotes()]);
   });
-  toast(`${sel.length} lançamento(s) importado(s)${juntas.length ? ` e ${juntas.length} confirmado(s)` : ''}.`);
+  toast(`${sel.length} lançamento(s) importado(s)${juntas.length ? ` e ${juntas.length} confirmado(s)` : ''}${picAviso ? ` · ${picAviso} parcela(s) do PIC como aporte` : ''}.`);
+  picAviso = 0;
   const loteCriado = S.lotes[0];
   guardarOriginal(cfg, sel, loteCriado).catch((e) => toast('Importado, mas não consegui guardar o arquivo no Drive: ' + e.message, 'erro'));
   imp = null; origemArquivo = null; arquivoAtual = null;

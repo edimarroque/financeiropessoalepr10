@@ -23,6 +23,7 @@ window.addEventListener('filtro-categoria', (e) => {
 });
 
 function origemTexto(l) {
+  if (l.tipo === 'transferencia' && l.investimento_id) return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → 🎟️ ${S.investimentos.find((i) => i.id === l.investimento_id)?.nome || 'investimento'}`;
   if (l.tipo === 'transferencia') return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → ${contaPorId(l.conta_destino_id)?.nome || '?'}`;
   if (l.tipo === 'pagamento_fatura') return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → 💳 ${cartaoPorId(l.cartao_id)?.nome || '?'}`;
   if (l.cartao_id) return `💳 ${cartaoPorId(l.cartao_id)?.nome || '?'}`;

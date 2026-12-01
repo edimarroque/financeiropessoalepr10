@@ -782,3 +782,16 @@ alter table public.investimentos
 -- v1.6.10.1 — conta de benefício (ex.: Ticket Alimentação): usada em compras, mas fora do patrimônio
 alter table public.contas
   add column if not exists fora_patrimonio boolean not null default false;
+
+-- v1.6.10.2: PIC (capitalização) ligado a uma conta; "CAP PIC" vira transferência/aporte no investimento
+alter table public.investimentos
+  add column if not exists conta_id uuid references public.contas(id) on delete set null,
+  add column if not exists pic_titulo text,
+  add column if not exists pic_parcela numeric(12,2),
+  add column if not exists pic_total smallint,
+  add column if not exists pic_inicio date,
+  add column if not exists pic_padrao text;
+alter table public.lancamentos
+  add column if not exists investimento_id uuid references public.investimentos(id) on delete set null;
+create index if not exists lancamentos_investimento_idx on public.lancamentos(investimento_id);
+create index if not exists investimentos_conta_idx on public.investimentos(conta_id);
