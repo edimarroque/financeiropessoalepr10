@@ -14,6 +14,7 @@ com passos simples e conferência dos valores com a fonte.
 ## Funções do servidor (/api na Vercel, ESM — package.json "type": "module")
 - `api/_comum.js` helpers (Gemini, Telegram, Drive, RPC). Arquivos com `_` não viram rota.
 - `api/ler-pdf.js` PDF→lançamentos (Gemini) · `api/ia.js` análise/chat · `api/telegram.js` bot (webhook + ações do app)
+- `js/pic.js` (puro) PIC/capitalização: `investimentos.subtipo = 'Capitalização (PIC)'` + `conta_id`/`pic_*`; "CAP PIC" da conta vira `transferencia` com `lancamentos.investimento_id` (sem conta destino) e 1 aporte por mês em `investimentos_historico`
 - `api/indices.js` CDI/Selic/IPCA do Banco Central (SGS) → o app grava em `indices_bcb`; `js/rendimento.js` (puro) calcula cofrinhos dia a dia (lotes por aporte, IR/IOF, feriados, saldo real)
 - `api/drive.js` ponte com o Apps Script do usuário (`apps-script/Codigo.gs`) · `api/cron.js` diário 11:00 UTC (avisos, relatório dia 1, backup semanal)
 - Variáveis da Vercel: `GEMINI_API_KEY`, `APP_SECRET` (= valor em `privado.config` chave `app_secret`), `CRON_SECRET` (= APP_SECRET).
@@ -50,7 +51,7 @@ python3 -m http.server 8765   # servir uma cópia do site com importmap apontand
 node tests/calc.test.mjs
 node tests/api.test.mjs
 python3 tests/e2e.py && python3 tests/e2e_import.py && python3 tests/e2e_v12.py && python3 tests/e2e_sug.py && python3 tests/e2e_ia.py
-python3 tests/e2e_v14.py && python3 tests/e2e_v15.py && python3 tests/e2e_v16.py && python3 tests/e2e_v163.py && python3 tests/e2e_v164.py && python3 tests/e2e_v165.py && python3 tests/e2e_v167.py && python3 tests/e2e_v168.py && python3 tests/e2e_v169.py && python3 tests/e2e_v1692.py && python3 tests/e2e_v1610.py && python3 tests/e2e_v16101.py && python3 tests/e2e_layout.py
+python3 tests/e2e_v14.py && python3 tests/e2e_v15.py && python3 tests/e2e_v16.py && python3 tests/e2e_v163.py && python3 tests/e2e_v164.py && python3 tests/e2e_v165.py && python3 tests/e2e_v167.py && python3 tests/e2e_v168.py && python3 tests/e2e_v169.py && python3 tests/e2e_v1692.py && python3 tests/e2e_v1610.py && python3 tests/e2e_v16101.py && python3 tests/e2e_v16102.py && python3 tests/e2e_layout.py
 node tests/pdf-partes.test.mjs && node tests/ler-pdf.test.mjs && node tests/rendimento.test.mjs
 ```
 PDF com mais de 3 páginas é lido em partes de 4 páginas (1 repetida na virada) — `dividirPaginas`/`emendarPartes` em `js/import/parsers.js`.
