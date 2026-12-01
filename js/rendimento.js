@@ -151,13 +151,19 @@ export function calcularRendimento(inv, hist, ind = {}, ate) {
       if (ev.saldo == null) {
         if (ev.sinal > 0) lotes.push({ data: d, principal: ev.valor, valor: ev.valor });
         else {
+          // v1.6.9.3: com saldo líquido, o resgate informado é o valor líquido (o que caiu na conta) —
+          // sai do valor líquido de cada lote; o IR daquele pedaço some junto (foi pago). Resgatar tudo zera.
+          const liqRes = inv.saldo_base === 'liquido';
           let falta = ev.valor;
           for (const l of lotes) {
-            if (falta <= 0) break;
+            if (falta <= 0.000001) break;
             if (l.valor <= 0) continue;
-            const tira = Math.min(l.valor, falta), fr = tira / l.valor;
+            const disp = liqRes ? l.principal + (l.valor - l.principal) * impostos(inv, l, d).fracLiq : l.valor;
+            if (disp <= 0) continue;
+            const tira = Math.min(disp, falta), fr = tira / disp;
             resgatadoGanho += (l.valor - l.principal) * fr;
-            l.principal *= 1 - fr; l.valor -= tira; falta -= tira;
+            l.principal *= 1 - fr; l.valor *= 1 - fr; falta -= tira;
+            if (l.valor < 0.005) { l.valor = 0; l.principal = 0; }
           }
         }
         linha.mov += ev.sinal * ev.valor;
@@ -212,13 +218,13 @@ export function calcularRendimento(inv, hist, ind = {}, ate) {
 const valDia = (x) => (x.rendReal != null ? x.rendReal : x.rendDia);
 
 /** Mês a mês a partir do cálculo: aportes, resgates, rendimento (real quando conferido) e saldo no fim do mês */
-export function resumoMensal(r) {
+export function resumoMensal(r, liquido = false) { // v1.6.9.3: liquido = rendimento já sem IR (igual ao extrato da instituição)
   const meses = new Map();
   let saldo = 0, aplicado = 0;
   for (const d of r.dias) {
     const ref = d.data.slice(0, 7);
     if (!meses.has(ref)) meses.set(ref, { mes: ref, aportes: 0, resgates: 0, rendimento: 0, saldo: 0, aplicado: 0, conferido: false });
-    const m = meses.get(ref), v = valDia(d);
+    const m = meses.get(ref), v = liquido ? (d.rendLiq ?? valDia(d)) : valDia(d);
     if (d.mov > 0) m.aportes += d.mov; else if (d.mov < 0) m.resgates -= d.mov;
     m.rendimento += v; saldo += d.mov + v; aplicado += d.mov;
     m.saldo = saldo; m.aplicado = aplicado; if (d.real != null || d.rendReal != null) m.conferido = true;

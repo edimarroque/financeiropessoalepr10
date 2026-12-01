@@ -138,3 +138,11 @@ t('colar vários: valor de 4+ dígitos sem ponto de milhar', () => {
   const { itens } = R.lerAportesColados('26/11/2024 1139,28\n01/10/2024 R$ 1.200,50\n02/10/2024 12000\n03/10/2024 resgate 2500,5\n04/10/2024 300');
   assert.deepEqual(itens.map((x) => x.valor * x.sinal), [1200.5, 12000, -2500.5, 300, 1139.28]);
 });
+t('saldo líquido: resgatar o valor líquido todo zera o cofrinho', () => {
+  const ind = { CDI: cdi('2026-01-01', '2026-11-30') };
+  const base = { ...inv, saldo_base: 'liquido', cobra_iof: false };
+  const a = R.calcularRendimento(base, [{ data: '2026-01-02', tipo: 'aporte', aporte: 1000 }], ind, '2026-03-02');
+  const r = R.calcularRendimento(base, [{ data: '2026-01-02', tipo: 'aporte', aporte: 1000 }, { data: '2026-03-02', tipo: 'resgate', aporte: -a.liquido }], ind, '2026-06-30');
+  assert.ok(r.bruto < 0.01 && r.liquido < 0.01, `${r.bruto}`);
+  const m = R.resumoMensal(r, true); assert.ok(Math.abs(m.at(-1).saldo) < 0.02, JSON.stringify(m.at(-1)));
+});

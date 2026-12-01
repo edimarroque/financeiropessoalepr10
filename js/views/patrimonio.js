@@ -441,12 +441,13 @@ async function sugerirPercentual(inv, c, rerender) {
 let abaCalc = 'grafico', projAnos = 2, projAporte = null;
 function verCalculo(i, rerender) {
   const r = calcularInv(i);
-  const meses = resumoMensal(r);
+  const meses = resumoMensal(r, i.saldo_base === 'liquido');
   const totApor = meses.reduce((s, m) => s + m.aportes, 0), totResg = meses.reduce((s, m) => s + m.resgates, 0);
   const ult12 = meses.slice(-12), rend12 = ult12.reduce((s, m) => s + m.rendimento, 0);
   const ini12 = ult12.length ? ult12[0].mes : '9999';
   const rend12Liq = r.dias.filter((d) => d.data.slice(0, 7) >= ini12).reduce((s, d) => s + (d.rendLiq || 0), 0);
-  const mediaMes = meses.length ? r.rendTotal / meses.length : 0;
+  const liqV = i.saldo_base === 'liquido', rendTot = liqV ? meses.reduce((t, m) => t + m.rendimento, 0) : r.rendTotal, saldoV = liqV ? r.liquido : r.bruto;
+  const mediaMes = meses.length ? rendTot / meses.length : 0;
   const aporteMedio = (() => { const u = meses.slice(-12); return u.length ? Math.round(u.reduce((s, m) => s + m.aportes - m.resgates, 0) / u.length) : 0; })();
   if (projAporte == null) projAporte = Math.max(0, aporteMedio);
   let tudo = false;
@@ -469,7 +470,7 @@ function verCalculo(i, rerender) {
     const saldoS = [...hist.map((m) => m.saldo), ...proj.map((m) => m.saldo)], aplS = [...hist.map((m) => m.aplicado), ...proj.map((m) => m.aplicado)];
     return `
       <div class="resumo-linha"><div><small>Você colocou</small><b>${brl(totApor - totResg)}</b><span class="dica">${brl(totApor)} em aportes${totResg ? ` − ${brl(totResg)} resgatados` : ''}</span></div>
-        <div><small>Rendeu (subiu)</small><b class="${cl(r.rendTotal)}">${sinalBrl(r.rendTotal)}</b><span class="dica">${r.principal ? ((r.bruto / Math.max(1, totApor - totResg) - 1) * 100).toFixed(2).replace('.', ',') + '% sobre o que entrou' : ''}</span></div>
+        <div><small>Rendeu (subiu)${liqV ? ' · líquido' : ''}</small><b class="${cl(rendTot)}">${sinalBrl(rendTot)}</b><span class="dica">${r.principal ? ((saldoV / Math.max(1, totApor - totResg) - 1) * 100).toFixed(2).replace('.', ',') + '% sobre o que entrou' : ''}</span></div>
         <div><small>Últimos 12 meses</small><b class="${cl(rend12)}">${sinalBrl(rend12)}</b><span class="dica">${i.cobra_ir !== false ? `líquido ≈ ${brl(rend12Liq)} · ` : ''}média ${brl(mediaMes)}/mês</span></div>
         <div><small>Este mês · hoje${i.saldo_base === 'liquido' ? ' (líquido)' : ''}</small><b class="${cl(r.rendMes)}">${sinalBrl(r.rendMes)}</b><span class="dica">${sinalBrl(r.rendHoje)} hoje</span></div></div>
       <h3>Aportes × rendimento por mês</h3>
@@ -483,10 +484,10 @@ function verCalculo(i, rerender) {
         <div><small>Rendimento até lá</small><b class="${cl(p.rendimento)}">${sinalBrl(p.rendimento)}</b></div><div><small>Líquido (IR ${(p.aliquota * 100).toString().replace('.', ',')}%)</small><b>${brl(p.liquido)}</b></div></div>
       ${i.meta ? `<p class="dica">🎯 Meta ${brl(i.meta)}: ${p.metaEm ? (p.metaEm <= hoje().slice(0, 7) ? 'já atingida.' : `atingida em <b>${nomeMes(Number(p.metaEm.slice(5)))} de ${p.metaEm.slice(0, 4)}</b> nesse ritmo.`) : `não chega em ${projAnos} ano(s) nesse ritmo.`}</p>` : ''}`;
   };
-  const porMes = () => `${i.saldo_base === 'liquido' ? '<p class="dica">Mês a mês em valores brutos (antes do IR). O imposto está em “🧾 Como o imposto foi calculado”, acima.</p>' : ''}<div class="tabela-rolagem"><table class="tabela tabela-calculo"><thead><tr><th>Mês</th><th class="num">Aportes</th><th class="num">Resgates</th><th class="num">Rendimento</th><th class="num">Rend. %</th><th class="num">Colocado</th><th class="num">Saldo no fim</th></tr></thead><tbody>
+  const porMes = () => `${i.saldo_base === 'liquido' ? '<p class="dica">Mês a mês em valores líquidos (já sem IR), como no extrato da instituição. O imposto está em “🧾 Como o imposto foi calculado”, acima.</p>' : ''}<div class="tabela-rolagem"><table class="tabela tabela-calculo"><thead><tr><th>Mês</th><th class="num">Aportes</th><th class="num">Resgates</th><th class="num">Rendimento</th><th class="num">Rend. %</th><th class="num">Colocado</th><th class="num">Saldo no fim</th></tr></thead><tbody>
     ${meses.slice().reverse().map((m) => `<tr><td>${rotM(m.mes)}${m.conferido ? ' <small class="pill">real</small>' : ''}</td><td class="num">${m.aportes ? brl(m.aportes) : '—'}</td><td class="num">${m.resgates ? brl(m.resgates) : '—'}</td>
       <td class="num ${cl(m.rendimento)}">${sinalBrl(m.rendimento)}</td><td class="num">${m.pct != null ? (m.pct * 100).toFixed(2).replace('.', ',') + '%' : '—'}</td><td class="num">${brl(m.aplicado)}</td><td class="num"><b>${brl(m.saldo)}</b></td></tr>`).join('')}
-    </tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${brl(totApor)}</b></td><td class="num"><b>${brl(totResg)}</b></td><td class="num ${cl(r.rendTotal)}"><b>${sinalBrl(r.rendTotal)}</b></td><td></td><td></td><td class="num"><b>${brl(r.bruto)}</b></td></tr></tfoot></table></div>`;
+    </tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${brl(totApor)}</b></td><td class="num"><b>${brl(totResg)}</b></td><td class="num ${cl(rendTot)}"><b>${sinalBrl(rendTot)}</b></td><td></td><td></td><td class="num"><b>${brl(saldoV)}</b></td></tr></tfoot></table></div>`;
   const diaADia = () => `${r.conferencias.length ? `<h3>Conferências (saldo real)</h3><div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Data</th><th class="num">Estimado</th><th class="num">Real</th><th class="num">Diferença</th><th class="num">Rendeu est. → real</th><th></th></tr></thead><tbody>
       ${r.conferencias.slice().reverse().map((c, k) => `<tr><td>${fmtData(c.data)}<br><small>${c.diasUteis} dia(s) úteis</small></td><td class="num">${brl(c.estimado)}</td><td class="num"><b>${brl(c.real)}</b>${c.suspeita ? ' ⚠️' : ''}</td>
         <td class="num ${c.diferenca >= 0 ? 'pos' : 'neg'}">${c.diferenca >= 0 ? '+' : ''}${brl(c.diferenca)}</td><td class="num">${brl(c.rendEstimado)} → ${brl(c.rendReal)}</td>

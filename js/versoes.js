@@ -1,6 +1,16 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.9.3', data: '2026-11-30', titulo: 'Cofrinho: resgate pelo valor líquido',
+    novidades: [
+      '📅 Mês a mês do 🧮 em valores líquidos quando a instituição mostra o saldo líquido — fica igual ao extrato (ex.: “Rendimentos” do Mercado Pago).',
+    ],
+    correcoes: [
+      'Cofrinho com saldo líquido: o resgate agora sai do valor líquido (o que caiu na conta). Resgatar tudo zera o cofrinho, como na instituição — antes sobrava um resto falso (o IR que o app ainda contava) que continuava rendendo.',
+      'Dica: se a instituição credita o rendimento do dia sem descontar IOF (caso do Mercado Pago), desmarque “Cobra IOF nos 30 primeiros dias” no ✎.',
+    ],
+  },
+  {
     versao: '1.6.9.2', data: '2026-11-30', titulo: 'Cofrinho igual ao da instituição: imposto, limite e edição',
     novidades: [
       '📜 Editar e excluir aportes, resgates e saldos reais: no botão ±, abra “Lançados” e use ✎ ou 🗑 em cada linha. O rendimento é recalculado desde o começo. Se o movimento tiver um lançamento na conta com o mesmo valor e data, o app pergunta se ajusta/exclui também.',
