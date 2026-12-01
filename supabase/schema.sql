@@ -778,3 +778,7 @@ alter table public.investimentos
 alter table public.investimentos
   add column if not exists terceiro    boolean not null default false,
   add column if not exists terceiro_de text;
+
+-- v1.6.10.1 — conta de benefício (ex.: Ticket Alimentação): usada em compras, mas fora do patrimônio
+alter table public.contas
+  add column if not exists fora_patrimonio boolean not null default false;

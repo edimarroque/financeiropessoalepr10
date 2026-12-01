@@ -22,7 +22,7 @@ export function contextoIA(d, { meses = 6, lancamentosDias = 0, cotacao = 5.5 } 
   // contas
   const contas = (d.contas || []).filter((c) => c.ativo !== false).map((c) => {
     const s = saldoConta(c, d.lancamentos, hj);
-    return `${c.nome}: ${c.moeda === 'USD' ? `US$ ${v(s)} (≈ R$ ${v(s * cotacao)})` : v(s)}`;
+    return `${c.nome}${c.fora_patrimonio ? ' (benefício: só para compras, fora do patrimônio)' : ''}: ${c.moeda === 'USD' ? `US$ ${v(s)} (≈ R$ ${v(s * cotacao)})` : v(s)}`;
   });
   L.push(`\n# Saldo das contas hoje\n${contas.join('\n') || '—'}`);
 

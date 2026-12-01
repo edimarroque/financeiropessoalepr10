@@ -8,6 +8,11 @@ import { automatico, valorAuto } from './indices.js';
 /** Investimento que é meu (os de terceiros calculam igual, mas ficam fora do patrimônio) */
 export const meuInv = (i) => !!i && !i.terceiro;
 
+/** Conta que entra no patrimônio (contas de benefício, como Ticket Alimentação, são usadas em compras mas ficam fora) */
+export const contaNoPatrimonio = (c) => !!c && c.ativo && !c.fora_patrimonio;
+/** Conta de benefício: ativa e marcada como fora do patrimônio */
+export const contaBeneficio = (c) => !!c && c.ativo && !!c.fora_patrimonio;
+
 export const saldoContaBRL = (c, ate = hoje()) => emReais(saldoConta(c, S.lancs, ate), c.moeda);
 
 /** Valor de um investimento numa data (pelo histórico; sem histórico, o valor atual se já existia) */
@@ -20,11 +25,12 @@ export function valorInvEm(inv, ate = hoje()) {
 }
 
 export function composicao(ate = hoje()) {
-  const contas = arred(S.contas.filter((c) => c.ativo).reduce((s, c) => s + saldoContaBRL(c, ate), 0));
+  const contas = arred(S.contas.filter(contaNoPatrimonio).reduce((s, c) => s + saldoContaBRL(c, ate), 0));
+  const beneficios = arred(S.contas.filter(contaBeneficio).reduce((s, c) => s + saldoContaBRL(c, ate), 0));
   const investimentos = arred(S.investimentos.filter((i) => i.ativo && meuInv(i)).reduce((s, i) => s + emReais(ate === hoje() && !automatico(i) ? i.valor_atual : valorInvEm(i, ate), i.moeda), 0));
   const aReceber = arred(S.dividas.filter((d) => d.ativo && d.direcao === 'me_devem').reduce((s, d) => s + Number(d.saldo), 0));
   const dividas = arred(S.dividas.filter((d) => d.ativo && d.direcao === 'devo').reduce((s, d) => s + Number(d.saldo), 0));
-  return { contas, investimentos, aReceber, dividas, total: arred(contas + investimentos + aReceber - dividas) };
+  return { contas, beneficios, investimentos, aReceber, dividas, total: arred(contas + investimentos + aReceber - dividas) };
 }
 
 /**
@@ -39,6 +45,23 @@ export function ajusteTerceiro(inv, virouTerceiro) {
     if (!v) return null;
     const inv2 = arred(Number(p.investimentos) + sinal * v), tot2 = arred(Number(p.total) + sinal * v);
     return { mes: p.mes, antesInv: Number(p.investimentos), depoisInv: inv2, antesTotal: Number(p.total), depoisTotal: tot2, linha: { ...p, investimentos: inv2, total: tot2 } };
+  }).filter(Boolean);
+}
+
+/**
+ * Meses já gravados do histórico que mudam quando uma conta passa a ficar fora do patrimônio (benefício) ou volta.
+ * Só tira/soma o saldo daquela conta no fim de cada mês — o resto do mês gravado fica como está.
+ */
+export function ajusteContaFora(conta, virouFora) {
+  const atual = mesDe(hoje()), sinal = virouFora ? -1 : 1;
+  return S.patrimonio.filter((p) => p.mes < atual).map((p) => {
+    const { y, m } = partes(p.mes + '-01');
+    const fim = montar(y, m, 31);
+    if (conta.data_saldo > fim) return null;
+    const v = arred(saldoContaBRL(conta, fim));
+    if (!v) return null;
+    const ct2 = arred(Number(p.contas) + sinal * v), tot2 = arred(Number(p.total) + sinal * v);
+    return { mes: p.mes, antesContas: Number(p.contas), depoisContas: ct2, antesTotal: Number(p.total), depoisTotal: tot2, linha: { ...p, contas: ct2, total: tot2 } };
   }).filter(Boolean);
 }
 

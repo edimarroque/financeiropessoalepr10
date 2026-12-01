@@ -6,6 +6,7 @@ import { esc, brl, numero, modal, toast, confirmar, comCarregando } from '../ui.
 import { carregarCadastrosPadrao } from '../seed.js';
 import { renderRecorrentes, renderRegras } from './cadastros-extra.js';
 import { moedaFmt, emReais, atualizarCotacao } from '../servicos/cotacao.js';
+import { ajusteContaFora, gravarAjusteTerceiro, registrarPatrimonio } from '../servicos/patrimonio.js';
 import { camposVisual, ligarCamposVisual, selo, abrirEmojis, cartaoVisual } from '../components/visual.js';
 
 let aba = 'contas';
@@ -62,7 +63,7 @@ function renderContas(el, rerender) {
       <thead><tr><th>Conta</th><th class="num opc">Saldo inicial</th><th class="opc">Em</th><th class="num">Saldo hoje</th><th></th></tr></thead>
       <tbody>${S.contas.map((c) => `
         <tr class="clicavel ${c.ativo ? '' : 'inativo'}" data-linha="${c.id}">
-          <td><span class="com-selo">${selo(c, 28)} ${esc(c.nome)}</span>${c.ativo ? '' : ' <small>(inativa)</small>'}</td>
+          <td><span class="com-selo">${selo(c, 28)} ${esc(c.nome)}</span>${c.ativo ? '' : ' <small>(inativa)</small>'}${c.fora_patrimonio ? ' <small class="selo-benef" title="Usada em compras, mas fora do patrimônio">🍽️ benefício</small>' : ''}</td>
           <td class="num opc">${moedaFmt(c.saldo_inicial, c.moeda)}</td><td class="opc">${fmtData(c.data_saldo)}</td>
           <td class="num"><b>${moedaFmt(saldoConta(c, S.lancs, hoje()), c.moeda)}</b>${c.moeda === 'USD' ? `<br><small>≈ ${brl(emReais(saldoConta(c, S.lancs, hoje()), 'USD'))}</small>` : ''}</td>
           <td class="num"><span class="btn-icone" aria-hidden="true">✎</span></td>
@@ -83,6 +84,7 @@ function formConta(c, rerender) {
         <label>Saldo na data <input type="date" name="data" required value="${c?.data_saldo || hoje()}"></label>
       </div>
       <p class="dica">Dica: coloque o saldo que aparece no app do banco hoje e a data de hoje.</p>
+      <label class="check"><input type="checkbox" name="fora" ${c?.fora_patrimonio ? 'checked' : ''}> <span>🍽️ Conta de benefício (ex.: Ticket Alimentação) — uso em compras, mas <b>não entra no patrimônio</b> nem no saldo das contas</span></label>
       ${c ? `<label class="check"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}> Conta ativa</label>` : ''}
       <div class="acoes">${c ? '<button type="button" class="btn btn-perigo" data-excluir>Excluir</button>' : ''}<span class="espaco"></span><button class="btn btn-primario">Salvar</button></div>
     </form>`, (el, fechar) => {
@@ -94,10 +96,23 @@ function formConta(c, rerender) {
       if (!f.nome.value.trim()) return toast('Informe o nome.', 'erro');
       if (!Number.isFinite(saldo)) return toast('Saldo inválido.', 'erro');
       const dados = { nome: f.nome.value.trim(), saldo_inicial: saldo, data_saldo: f.data.value, ativo: c ? f.ativo.checked : true,
-        cor: f.cor.value, icone: f.icone.value || '🏦', imagem: f.imagem.value || null, moeda: f.moeda.value };
+        cor: f.cor.value, icone: f.icone.value || '🏦', imagem: f.imagem.value || null, moeda: f.moeda.value, fora_patrimonio: f.fora.checked };
+      let ajuste = [];
+      if (c && !!c.fora_patrimonio !== dados.fora_patrimonio) {
+        ajuste = ajusteContaFora(c, dados.fora_patrimonio);
+        if (ajuste.length) {
+          const tab = `<div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Mês</th><th class="num">Contas antes</th><th class="num">depois</th><th class="num">Patrimônio antes</th><th class="num">depois</th></tr></thead><tbody>${ajuste.map((x) => `<tr><td>${esc(x.mes)}</td><td class="num">${brl(x.antesContas)}</td><td class="num">${brl(x.depoisContas)}</td><td class="num">${brl(x.antesTotal)}</td><td class="num"><b>${brl(x.depoisTotal)}</b></td></tr>`).join('')}</tbody></table></div>`;
+          const r = await confirmar('Ajustar o histórico do patrimônio?', `${dados.fora_patrimonio ? `“${esc(c.nome)}” vai sair do seu patrimônio.` : `“${esc(c.nome)}” vai voltar para o seu patrimônio.`} Estes meses já gravados mudam (o mês atual se ajusta sozinho):${tab}`,
+            [{ valor: 'nao', rotulo: 'Só daqui pra frente' }, { valor: 'sim', rotulo: 'Ajustar os meses', classe: 'btn-primario' }]);
+          if (!r) return;
+          if (r !== 'sim') ajuste = [];
+        }
+      }
       await comCarregando(f.querySelector('.btn-primario'), async () => {
         c ? await db.atualizar('contas', c.id, dados) : await db.inserir('contas', dados);
         await recarregarCadastros();
+        if (ajuste.length) await gravarAjusteTerceiro(ajuste);
+        await registrarPatrimonio();
         if (dados.moeda === 'USD') await atualizarCotacao().catch(() => {});
       });
       toast('Conta salva.'); fechar(); rerender();
@@ -179,7 +194,7 @@ function renderCategorias(el, tipo, rerender) {
       <h3>${esc(g)}</h3>
       <table class="tabela"><tbody>
         ${cats.filter((c) => c.grupo === g).map((c) => `
-          <tr class="clicavel ${c.ativo ? '' : 'inativo'}" data-linha="${c.id}"><td>${esc(c.emoji)} ${esc(c.nome)}${c.dedutivel ? ' <span class="pill" title="Dedutível no IR">IR</span>' : ''}${c.ativo ? '' : ' <small>(inativa)</small>'}</td>
+          <tr class="clicavel ${c.ativo ? '' : 'inativo'}" data-linha="${c.id}"><td>${esc(c.emoji)} ${esc(c.nome)}${c.dedutivel ? ' <span class="pill" title="Dedutível no IR">IR</span>' : ''}${c.ativo ? '' : ' <small>(inativa)</small>'}${c.fora_patrimonio ? ' <small class="selo-benef" title="Usada em compras, mas fora do patrimônio">🍽️ benefício</small>' : ''}</td>
           <td class="num">${Number(c.valor_mensal) ? brl(c.valor_mensal) : '<small class="dica">sem ' + rotValor.toLowerCase() + '</small>'}</td>
           <td class="num"><span class="btn-icone" aria-hidden="true">✎</span></td></tr>`).join('') || '<tr><td class="dica">—</td></tr>'}
       </tbody></table>`).join('')}`;

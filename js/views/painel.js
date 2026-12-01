@@ -33,7 +33,8 @@ export function render(el) {
     return { c, si, sf, dif: sf - si };
   });
   const totIni = contas.reduce((s, x) => s + emReais(x.si, x.c.moeda), 0), totFim = contas.reduce((s, x) => s + emReais(x.sf, x.c.moeda), 0);
-  const saldoHoje = S.contas.filter((c) => c.ativo).reduce((s, c) => s + emReais(saldoConta(c, S.lancs, hoje()), c.moeda), 0);
+  const saldoHoje = S.contas.filter((c) => c.ativo && !c.fora_patrimonio).reduce((s, c) => s + emReais(saldoConta(c, S.lancs, hoje()), c.moeda), 0);
+  const beneficiosHoje = S.contas.filter((c) => c.ativo && c.fora_patrimonio).reduce((s, c) => s + emReais(saldoConta(c, S.lancs, hoje()), c.moeda), 0);
 
   const investido = r.porGrupo.get('Metas / Investimentos') || 0;
   const base = r.receitas || r.despesas || 1;
@@ -71,7 +72,7 @@ export function render(el) {
       <div class="kpi kpi-rec"><small>Ganhos</small><b>${brl(r.receitas)}</b><span>${seloVar(variacao(r.receitas, rAnt.receitas))} vs. período anterior</span></div>
       <div class="kpi kpi-desp"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${seloVar(variacao(r.despesas, rAnt.despesas), { inverso: true })} ${limiteTotal ? `· limite ${brl(limiteTotal)}` : 'vs. período anterior'}</span></div>
       <div class="kpi kpi-saldo"><small>Saldo do período</small><b class="${r.saldo >= 0 ? 'pos' : 'neg'}">${brl(r.saldo)}</b><span>${r.receitas ? `guardou ${pct(Math.max(0, r.saldo) / r.receitas)} dos ganhos` : '—'}</span></div>
-      <div class="kpi kpi-contas"><small>Saldo nas contas hoje</small><b class="${saldoHoje >= 0 ? '' : 'neg'}">${brl(saldoHoje)}</b><span>${contas.length} conta(s)</span></div>
+      <div class="kpi kpi-contas"><small>Saldo nas contas hoje</small><b class="${saldoHoje >= 0 ? '' : 'neg'}">${brl(saldoHoje)}</b><span>${contas.length - S.contas.filter((c) => c.ativo && c.fora_patrimonio).length} conta(s)${beneficiosHoje ? ` · 🍽️ + ${brl(beneficiosHoje)} em benefícios` : ''}</span></div>
     </section>
 
     <div class="grade-painel">

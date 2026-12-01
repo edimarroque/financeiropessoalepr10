@@ -4,7 +4,7 @@ import { S, recarregarExtras, recarregarLancamentos, nomeCategoria } from '../st
 import { hoje, fmtData, arred, progressoMeta, mesesParaQuitar, projecaoSaldo, nomeMes, partes, MESES_CURTOS, montar, mesDe } from '../calc.js';
 import { esc, brl, pct, numero, modal, toast, confirmar, comCarregando, barra } from '../ui.js';
 import { barras, rosca, linhas, PALETA } from '../components/graficos.js';
-import { composicao, saldoContaBRL, registrarPatrimonio, valorInvEm, meuInv, ajusteTerceiro, gravarAjusteTerceiro } from '../servicos/patrimonio.js';
+import { composicao, saldoContaBRL, contaNoPatrimonio, registrarPatrimonio, valorInvEm, meuInv, ajusteTerceiro, gravarAjusteTerceiro } from '../servicos/patrimonio.js';
 import { automatico, calcularInv, atualizarIndices, ultimosIndices, mapasIndices } from '../servicos/indices.js';
 import { descreverRegra, NOMES_INDEXADOR, TEXTO_SUSPEITA, resumoMensal, taxaAnual, projetar, lerAportesColados, lerPeriodos, textoPeriodos } from '../rendimento.js';
 import { emReais, moedaFmt, cotacaoUSD } from '../servicos/cotacao.js';
@@ -53,7 +53,7 @@ function visao(el) {
   el.innerHTML = `
     <section class="kpis">
       <div class="kpi kpi-saldo"><small>Patrimônio líquido</small><b class="${c.total >= 0 ? '' : 'neg'}">${brl(c.total)}</b><span>${varMes === null ? 'primeiro registro' : `${varMes >= 0 ? '▲' : '▼'} ${brl(Math.abs(varMes))} vs. mês anterior`}</span></div>
-      <div class="kpi kpi-contas"><small>Em contas</small><b>${brl(c.contas)}</b><span>${S.contas.filter((x) => x.ativo).length} conta(s)</span></div>
+      <div class="kpi kpi-contas"><small>Em contas</small><b>${brl(c.contas)}</b><span>${S.contas.filter(contaNoPatrimonio).length} conta(s)${c.beneficios ? ` · 🍽️ ${brl(c.beneficios)} em benefícios (fora)` : ''}</span></div>
       <div class="kpi kpi-rec"><small>Investido</small><b>${brl(c.investimentos)}</b><span>${S.investimentos.filter((x) => x.ativo && meuInv(x)).length} aplicação(ões)</span></div>
       <div class="kpi kpi-desp"><small>Dívidas</small><b class="${c.dividas ? 'neg' : ''}">${brl(c.dividas)}</b><span>${c.aReceber ? `a receber ${brl(c.aReceber)}` : 'em aberto'}</span></div>
     </section>
@@ -829,9 +829,11 @@ function formPagarDivida(d, rerender) {
 // Projeção de saldo
 // =====================================================================
 function projecao(el, rerender) {
-  const saldoHoje = S.contas.filter((c) => c.ativo).reduce((s, c) => s + saldoContaBRL(c), 0);
+  const saldoHoje = S.contas.filter(contaNoPatrimonio).reduce((s, c) => s + saldoContaBRL(c), 0);
+  const fora = new Set(S.contas.filter((c) => c.fora_patrimonio).map((c) => c.id));
+  const lancsProj = fora.size ? S.lancs.filter((l) => !fora.has(l.conta_id)) : S.lancs;
   const parcelasDividas = S.dividas.filter((d) => d.ativo && d.direcao === 'devo').reduce((s, d) => s + Number(d.parcela_valor || 0), 0);
-  const p = projecaoSaldo({ saldoHoje, lancs: S.lancs, recorrentes: S.recorrentes, cartoes: S.cartoes, meses: horizonte, parcelasDividas });
+  const p = projecaoSaldo({ saldoHoje, lancs: lancsProj, recorrentes: S.recorrentes, cartoes: S.cartoes, meses: horizonte, parcelasDividas });
   const pior = p.reduce((m, x) => (x.fim < m.fim ? x : m), p[0]);
   el.innerHTML = `
     <div class="cab-lista"><p class="dica">Parte do saldo de hoje nas contas (${brl(saldoHoje)}) e soma o que está pendente: receitas, contas a pagar, faturas de cartão (inclui parcelas futuras), recorrentes${parcelasDividas ? ' e parcelas de dívidas' : ''}.</p>

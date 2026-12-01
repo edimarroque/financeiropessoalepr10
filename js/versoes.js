@@ -1,6 +1,15 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.10.1', data: '2026-12-01', titulo: 'Conta de benefício fora do patrimônio',
+    novidades: [
+      '🍽️ Conta de benefício (ex.: Ticket Alimentação): em Cadastros → Contas → ✎, marque “Conta de benefício”. Ela continua recebendo o crédito e pagando as compras normalmente, mas o saldo dela não entra no patrimônio líquido, no “Saldo nas contas hoje” do Painel nem na projeção de saldo. O valor aparece à parte, como “🍽️ em benefícios”.',
+    ],
+    correcoes: [
+      'Ao marcar (ou desmarcar) uma conta como benefício, o app mostra antes/depois dos meses já gravados do histórico do patrimônio e só ajusta com a sua confirmação. O mês atual se ajusta sozinho.',
+    ],
+  },
+  {
     versao: '1.6.10', data: '2026-12-01', titulo: 'Cofrinho de terceiros, prints e lançamentos “a confirmar”',
     novidades: [
       '🤝 Cofrinho de terceiros: no ✎ do cofrinho ou investimento, marque “Dinheiro de outra pessoa (não entra no meu patrimônio)” e diga de quem é. Ele calcula igual aos outros (CDI, IR, limite, épocas, dia a dia, 🔄 saldo real, ± Lançados) e aparece numa seção própria “🤝 De terceiros”, com o total dela.',
