@@ -1,6 +1,19 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.9.2', data: '2026-11-30', titulo: 'Cofrinho igual ao da instituição: imposto, limite e edição',
+    novidades: [
+      '📜 Editar e excluir aportes, resgates e saldos reais: no botão ±, abra “Lançados” e use ✎ ou 🗑 em cada linha. O rendimento é recalculado desde o começo. Se o movimento tiver um lançamento na conta com o mesmo valor e data, o app pergunta se ajusta/exclui também.',
+      '🧾 Imposto à vista: na linha do cofrinho aparece “bruto − imposto (IR x%)” (saldo líquido) ou “imposto se resgatar” (saldo bruto). No 🧮, “Como o imposto foi calculado” mostra cada aporte com dias guardado, alíquota de IR (22,5% → 15%), IOF, imposto e líquido.',
+      '🏦 Limite do %: “O % vale até R$ …” e “Acima do limite rende …%” (ex.: Mercado Pago com Meli+: 120% até R$ 10 mil, 100% acima).',
+      '📅 Taxa por época: “até 31/12/2024 100” (uma linha por época) — o histórico antigo é calculado com o % que valia na época e, depois da última data, vale o % do cadastro.',
+    ],
+    correcoes: [
+      'Cofrinho com saldo líquido: o “+R$ hoje” e o rendimento do mês agora saem já sem IR/IOF, igual ao que a instituição credita (antes mostravam o bruto). No 🧮, “Últimos 12 meses” mostra também o líquido.',
+      'Nenhum dado já gravado foi alterado: a tabela de investimentos só ganhou 3 campos novos (limite, % acima do limite e épocas).',
+    ],
+  },
+  {
     versao: '1.6.9.1', data: '2026-11-30', titulo: 'Correção: IA do bot respondendo de novo',
     novidades: [],
     correcoes: [

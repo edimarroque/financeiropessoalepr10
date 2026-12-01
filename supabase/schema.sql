@@ -767,3 +767,9 @@ create policy indices_bcb_dono on public.indices_bcb for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 revoke all on public.indices_bcb from anon, public;
 grant select, insert, update, delete on public.indices_bcb to authenticated;
+
+-- v1.6.9.2 — cofrinho: % só até um limite (acima rende pct_acima) e taxa por época
+alter table public.investimentos
+  add column if not exists limite_valor numeric(14,2),   -- ex.: 10000 (Mercado Pago: 120% até R$ 10 mil)
+  add column if not exists pct_acima    numeric(9,4),    -- % do índice acima do limite (ex.: 100)
+  add column if not exists periodos     jsonb;           -- [{ "ate": "2024-12-31", "percentual": 100 }]

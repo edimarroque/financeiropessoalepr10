@@ -6,7 +6,7 @@ import { esc, brl, pct, numero, modal, toast, confirmar, comCarregando, barra } 
 import { barras, rosca, linhas, PALETA } from '../components/graficos.js';
 import { composicao, saldoContaBRL, registrarPatrimonio, valorInvEm } from '../servicos/patrimonio.js';
 import { automatico, calcularInv, atualizarIndices, ultimosIndices, mapasIndices } from '../servicos/indices.js';
-import { descreverRegra, NOMES_INDEXADOR, TEXTO_SUSPEITA, resumoMensal, taxaAnual, projetar, lerAportesColados } from '../rendimento.js';
+import { descreverRegra, NOMES_INDEXADOR, TEXTO_SUSPEITA, resumoMensal, taxaAnual, projetar, lerAportesColados, lerPeriodos, textoPeriodos } from '../rendimento.js';
 import { emReais, moedaFmt, cotacaoUSD } from '../servicos/cotacao.js';
 import { abrirEmojis, CORES } from '../components/visual.js';
 
@@ -204,6 +204,17 @@ function textoIndice(inv, d) {
   return `${nome} ${num2(d.indice, inv.indexador === 'IPCA' ? 2 : 4)}%${d.indiceEstimado ? ' <small class="pill pill-amarela">estimado</small>' : ''}`;
 }
 
+/** v1.6.9.2: quanto de IR/IOF entra no valor (saldo líquido) ou sairia no resgate (saldo bruto) */
+const pctTxt = (x) => `${(x * 100).toFixed(1).replace('.0', '').replace('.', ',')}%`;
+function textoIR(i, r) {
+  if (i.cobra_ir === false && i.cobra_iof === false) return '';
+  const imp = r.ir + r.iof; if (!(imp > 0.004)) return '';
+  const aliq = r.aliqIR ? ` (IR ${pctTxt(r.aliqIR)})` : '';
+  return i.saldo_base === 'liquido'
+    ? `<br><small class="dica-ir" title="O app calcula o bruto e desconta o imposto, como a instituição mostra">bruto ${brl(r.bruto)} − imposto ${brl(imp)}${aliq}</small>`
+    : `<br><small class="dica-ir">imposto se resgatar: ${brl(imp)}${aliq}</small>`;
+}
+
 function investimentos(el, rerender) {
   const ativos = S.investimentos.filter((i) => i.ativo);
   const calc = new Map(ativos.filter(automatico).map((i) => [i.id, calcularInv(i)]));
@@ -232,7 +243,7 @@ function investimentos(el, rerender) {
             : [i.subtipo, i.instituicao, i.rentabilidade].filter(Boolean).join(' · ') + `${i.vencimento ? ` · vence ${fmtData(i.vencimento)}` : ''} · atualizado ${fmtData(i.atualizado_em)}`;
           return `<tr data-inv="${i.id}"><td><b>${esc(i.nome)}</b>${r ? ' <span class="pill" title="Rendimento calculado sozinho">🤖 automático</span>' : ''}<br><small>${esc(info)}</small>
               ${i.meta ? `<div class="meta-inv">${barra(a, Number(i.meta))}<small>meta ${brl(i.meta)} · ${pct(Math.min(1, a / Number(i.meta)))}</small></div>` : ''}</td>
-            <td class="num"><b>${r ? '≈ ' : ''}${moedaFmt(a, i.moeda)}</b>${i.moeda === 'USD' ? `<br><small>${brl(emReais(a, 'USD'))}</small>` : ''}${r ? `<br><small class="${r.rendHoje >= 0 ? 'pos' : 'neg'}">${sinalBrl(r.rendHoje)} hoje</small>` : ''}</td>
+            <td class="num"><b>${r ? '≈ ' : ''}${moedaFmt(a, i.moeda)}</b>${i.moeda === 'USD' ? `<br><small>${brl(emReais(a, 'USD'))}</small>` : ''}${r ? `<br><small class="${r.rendHoje >= 0 ? 'pos' : 'neg'}">${sinalBrl(r.rendHoje)} hoje${i.saldo_base === 'liquido' ? ' (líquido)' : ''}</small>${textoIR(i, r)}` : ''}</td>
             <td class="num opc">${moedaFmt(ap, i.moeda)}</td>
             <td class="num ${g >= 0 ? 'pos' : 'neg'}">${(pr * 100).toFixed(r ? 2 : 1).replace('.', ',')}%</td>
             <td class="num acoes-linha">${r ? `<button class="btn btn-peq" data-calculo="${i.id}" title="Ver cálculo dia a dia">🧮</button>` : ''}<button class="btn btn-peq" data-atualizar="${i.id}" title="${r ? 'Informar saldo real' : 'Atualizar valor'}">🔄</button><button class="btn btn-peq" data-aporte="${i.id}" title="Aporte/resgate">±</button><button class="btn btn-peq" data-editar="${i.id}" title="Editar">✎</button></td></tr>`; }).join('')}
@@ -273,6 +284,11 @@ function formInvest(i, rerender, cofrinho = false) {
         <div class="linha2"><label class="check"><input type="checkbox" name="ir" ${i?.cobra_ir === false ? '' : 'checked'}> Cobra IR regressivo (22,5% → 15%)</label>
           <label class="check"><input type="checkbox" name="iof" ${i?.cobra_iof === false ? '' : 'checked'}> Cobra IOF nos 30 primeiros dias</label></div>
         <label>Meta <small>(opcional)</small><input name="meta" inputmode="decimal" value="${i?.meta ? String(i.meta).replace('.', ',') : ''}" placeholder="Ex.: 10.000,00"></label>
+        <div class="linha2"><label>O % vale até <small>(opcional, R$)</small><input name="limite" inputmode="decimal" value="${i?.limite_valor ? String(Number(i.limite_valor)).replace('.', ',') : ''}" placeholder="Ex.: 10.000 (Mercado Pago)"></label>
+          <label>Acima do limite rende <small>(% do índice)</small><input name="pctAcima" inputmode="decimal" value="${i?.pct_acima != null ? String(Number(i.pct_acima)).replace('.', ',') : '100'}"></label></div>
+        <label>Taxa diferente em outras épocas <small>(opcional — uma linha por época: “até DD/MM/AAAA %”)</small>
+          <textarea name="periodos" rows="2" placeholder="até 31/12/2024 100">${esc(textoPeriodos(i?.periodos))}</textarea></label>
+        <p class="dica" data-periodos-prev>Depois da última data vale o % acima. Ex.: “até 31/12/2024 100” = rendia 100% até essa data.</p>
         <p class="dica">Cada aporte rende a partir do dia útil seguinte e tem a própria faixa de IR/IOF. CDI, Selic e IPCA vêm do Banco Central.</p>
       </fieldset>
       ${i ? '' : `<div class="linha2"><label><span data-rot-apl>${auto ? 'Primeiro aporte' : 'Valor aplicado'}</span><input name="aplicado" inputmode="decimal" required></label>
@@ -303,11 +319,17 @@ function formInvest(i, rerender, cofrinho = false) {
       const a = f.auto.checked;
       const pctV = numero(f.percentual.value), meta = f.meta.value.trim() ? numero(f.meta.value) : null;
       if (a && !(Number.isFinite(pctV) && pctV >= 0 && pctV <= 1000)) return toast('Informe o % (ex.: 100 para 100% do CDI).', 'erro');
+      const limV = f.limite.value.trim() ? numero(f.limite.value) : null, pAcima = f.pctAcima.value.trim() ? numero(f.pctAcima.value) : 100;
+      if (limV != null && !(limV > 0)) return toast('Limite inválido.', 'erro');
+      if (!(Number.isFinite(pAcima) && pAcima >= 0 && pAcima <= 1000)) return toast('% acima do limite inválido.', 'erro');
+      const per = lerPeriodos(f.periodos.value);
+      if (per.erros.length) return toast(`Não entendi: ${per.erros[0]} (use “até 31/12/2024 100”).`, 'erro');
       const dados = { nome: f.nome.value.trim(), classe: f.classe.value, subtipo: f.subtipo.value, instituicao: f.inst.value.trim(), moeda: f.moeda.value,
         rentabilidade: f.rent.value.trim() || (a ? descreverRegra({ indexador: f.indexador.value, percentual: pctV, dias_uteis: true }).split(' · ')[0] : ''),
         vencimento: f.venc.value || null, liquidez: f.liq.value.trim(), ativo: i ? f.ativo.checked : true, cofrinho: ehCofre,
         indexador: a ? f.indexador.value : null, percentual: a ? pctV : null, dias_uteis: f.uteis.checked, cobra_ir: f.ir.checked, cobra_iof: f.iof.checked,
-        saldo_base: f.base.value, meta: Number.isFinite(meta) && meta > 0 ? meta : null };
+        saldo_base: f.base.value, meta: Number.isFinite(meta) && meta > 0 ? meta : null,
+        limite_valor: a && limV ? limV : null, pct_acima: a ? pAcima : null, periodos: a && per.itens.length ? per.itens : null };
       let apl = null, atu = null, saldoHoje = null;
       if (f.aplicado) {
         apl = numero(f.aplicado.value);
@@ -422,6 +444,8 @@ function verCalculo(i, rerender) {
   const meses = resumoMensal(r);
   const totApor = meses.reduce((s, m) => s + m.aportes, 0), totResg = meses.reduce((s, m) => s + m.resgates, 0);
   const ult12 = meses.slice(-12), rend12 = ult12.reduce((s, m) => s + m.rendimento, 0);
+  const ini12 = ult12.length ? ult12[0].mes : '9999';
+  const rend12Liq = r.dias.filter((d) => d.data.slice(0, 7) >= ini12).reduce((s, d) => s + (d.rendLiq || 0), 0);
   const mediaMes = meses.length ? r.rendTotal / meses.length : 0;
   const aporteMedio = (() => { const u = meses.slice(-12); return u.length ? Math.round(u.reduce((s, m) => s + m.aportes - m.resgates, 0) / u.length) : 0; })();
   if (projAporte == null) projAporte = Math.max(0, aporteMedio);
@@ -433,7 +457,7 @@ function verCalculo(i, rerender) {
       const dif = d.rendReal != null ? d.rendReal - d.rendDia : null;
       return `<tr class="${d.real != null ? 'linha-conferida' : ''}"><td>${fmtData(d.data)}${d.mov ? `<br><small class="${d.mov > 0 ? 'pos' : 'neg'}">${d.mov > 0 ? 'aporte +' : 'resgate −'}${brl(Math.abs(d.mov))}</small>` : ''}${d.real != null ? '<br><small class="pill">saldo real</small>' : ''}</td>
         <td class="num">${brl(d.saldo)}</td><td class="num">${d.util || i.dias_uteis === false ? textoIndice(i, d) : '<small>sem rendimento</small>'}</td>
-        <td class="num">${brl(d.rendDia)}</td><td class="num">${d.rendReal != null ? brl(d.rendReal) : '<small>—</small>'}</td>
+        <td class="num">${brl(d.rendDia)}</td><td class="num">${d.rendReal != null ? brl(d.rendReal) : '<small>—</small>'}</td><td class="num">${d.rendDia || d.rendReal ? brl(d.rendLiq) : '<small>—</small>'}</td>
         <td class="num ${dif == null ? '' : dif >= 0 ? 'pos' : 'neg'}">${dif == null ? '<small>—</small>' : `${dif >= 0 ? '+' : ''}${brl(dif)}`}</td></tr>`;
     }).join('');
   };
@@ -446,8 +470,8 @@ function verCalculo(i, rerender) {
     return `
       <div class="resumo-linha"><div><small>Você colocou</small><b>${brl(totApor - totResg)}</b><span class="dica">${brl(totApor)} em aportes${totResg ? ` − ${brl(totResg)} resgatados` : ''}</span></div>
         <div><small>Rendeu (subiu)</small><b class="${cl(r.rendTotal)}">${sinalBrl(r.rendTotal)}</b><span class="dica">${r.principal ? ((r.bruto / Math.max(1, totApor - totResg) - 1) * 100).toFixed(2).replace('.', ',') + '% sobre o que entrou' : ''}</span></div>
-        <div><small>Últimos 12 meses</small><b class="${cl(rend12)}">${sinalBrl(rend12)}</b><span class="dica">média ${brl(mediaMes)}/mês</span></div>
-        <div><small>Este mês · hoje</small><b class="${cl(r.rendMes)}">${sinalBrl(r.rendMes)}</b><span class="dica">${sinalBrl(r.rendHoje)} hoje</span></div></div>
+        <div><small>Últimos 12 meses</small><b class="${cl(rend12)}">${sinalBrl(rend12)}</b><span class="dica">${i.cobra_ir !== false ? `líquido ≈ ${brl(rend12Liq)} · ` : ''}média ${brl(mediaMes)}/mês</span></div>
+        <div><small>Este mês · hoje${i.saldo_base === 'liquido' ? ' (líquido)' : ''}</small><b class="${cl(r.rendMes)}">${sinalBrl(r.rendMes)}</b><span class="dica">${sinalBrl(r.rendHoje)} hoje</span></div></div>
       <h3>Aportes × rendimento por mês</h3>
       ${hist.length ? barras(hist.map((m) => rotM(m.mes)), [{ nome: 'Aportes', cor: '#6366f1', valores: hist.map((m) => m.aportes - m.resgates) }, { nome: 'Rendimento', cor: '#10b981', valores: hist.map((m) => m.rendimento) }], { altura: 200, maxRotulos: 9 }) : '<p class="dica">Sem meses ainda.</p>'}
       <h3>Evolução e projeção</h3>
@@ -459,7 +483,7 @@ function verCalculo(i, rerender) {
         <div><small>Rendimento até lá</small><b class="${cl(p.rendimento)}">${sinalBrl(p.rendimento)}</b></div><div><small>Líquido (IR ${(p.aliquota * 100).toString().replace('.', ',')}%)</small><b>${brl(p.liquido)}</b></div></div>
       ${i.meta ? `<p class="dica">🎯 Meta ${brl(i.meta)}: ${p.metaEm ? (p.metaEm <= hoje().slice(0, 7) ? 'já atingida.' : `atingida em <b>${nomeMes(Number(p.metaEm.slice(5)))} de ${p.metaEm.slice(0, 4)}</b> nesse ritmo.`) : `não chega em ${projAnos} ano(s) nesse ritmo.`}</p>` : ''}`;
   };
-  const porMes = () => `<div class="tabela-rolagem"><table class="tabela tabela-calculo"><thead><tr><th>Mês</th><th class="num">Aportes</th><th class="num">Resgates</th><th class="num">Rendimento</th><th class="num">Rend. %</th><th class="num">Colocado</th><th class="num">Saldo no fim</th></tr></thead><tbody>
+  const porMes = () => `${i.saldo_base === 'liquido' ? '<p class="dica">Mês a mês em valores brutos (antes do IR). O imposto está em “🧾 Como o imposto foi calculado”, acima.</p>' : ''}<div class="tabela-rolagem"><table class="tabela tabela-calculo"><thead><tr><th>Mês</th><th class="num">Aportes</th><th class="num">Resgates</th><th class="num">Rendimento</th><th class="num">Rend. %</th><th class="num">Colocado</th><th class="num">Saldo no fim</th></tr></thead><tbody>
     ${meses.slice().reverse().map((m) => `<tr><td>${rotM(m.mes)}${m.conferido ? ' <small class="pill">real</small>' : ''}</td><td class="num">${m.aportes ? brl(m.aportes) : '—'}</td><td class="num">${m.resgates ? brl(m.resgates) : '—'}</td>
       <td class="num ${cl(m.rendimento)}">${sinalBrl(m.rendimento)}</td><td class="num">${m.pct != null ? (m.pct * 100).toFixed(2).replace('.', ',') + '%' : '—'}</td><td class="num">${brl(m.aplicado)}</td><td class="num"><b>${brl(m.saldo)}</b></td></tr>`).join('')}
     </tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${brl(totApor)}</b></td><td class="num"><b>${brl(totResg)}</b></td><td class="num ${cl(r.rendTotal)}"><b>${sinalBrl(r.rendTotal)}</b></td><td></td><td></td><td class="num"><b>${brl(r.bruto)}</b></td></tr></tfoot></table></div>`;
@@ -468,12 +492,17 @@ function verCalculo(i, rerender) {
         <td class="num ${c.diferenca >= 0 ? 'pos' : 'neg'}">${c.diferenca >= 0 ? '+' : ''}${brl(c.diferenca)}</td><td class="num">${brl(c.rendEstimado)} → ${brl(c.rendReal)}</td>
         <td>${c.pctSugerido != null && k === 0 ? `<button class="btn btn-peq" data-sugerir>≈ ${num2(c.pctSugerido)}%: ajustar?</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="dica">Ainda sem saldo real informado. Use 🔄 para conferir com o app da instituição.</p>'}
     <h3>Dia a dia</h3>
-    <div class="tabela-rolagem"><table class="tabela tabela-calculo"><thead><tr><th>Data</th><th class="num">Saldo</th><th class="num">Índice do dia</th><th class="num">Rendeu (estimado)</th><th class="num">Rendeu (real)</th><th class="num">Diferença</th></tr></thead><tbody data-linhas>${linhasDia()}</tbody></table></div>
+    <div class="tabela-rolagem"><table class="tabela tabela-calculo"><thead><tr><th>Data</th><th class="num">Saldo</th><th class="num">Índice do dia</th><th class="num">Rendeu (estimado)</th><th class="num">Rendeu (real)</th><th class="num" title="Sem IR/IOF, pela faixa de cada aporte">Líquido</th><th class="num">Diferença</th></tr></thead><tbody data-linhas>${linhasDia()}</tbody></table></div>
     ${r.dias.filter((d) => d.util || d.mov).length > 45 ? '<button class="btn-link" data-tudo>mostrar todos os dias</button>' : ''}`;
   modal(`Ver cálculo — ${i.nome}`, `
     <p class="dica">${esc(descreverRegra(i))} · ${i.cobra_ir === false ? 'sem IR' : 'IR regressivo'} · ${i.cobra_iof === false ? 'sem IOF' : 'IOF nos 30 primeiros dias'} · saldo ${i.saldo_base === 'liquido' ? 'líquido' : 'bruto'} na instituição.</p>
     <div class="resumo-linha"><div><small>Aplicado</small><b>${brl(r.principal)}</b></div><div><small>Saldo bruto</small><b>${brl(r.bruto)}</b></div>
-      <div><small>IOF + IR se resgatar hoje</small><b class="neg">${brl(r.iof + r.ir)}</b></div><div><small>Líquido</small><b>${brl(r.liquido)}</b></div></div>
+      <div><small>${i.saldo_base === 'liquido' ? 'Imposto já descontado' : 'IOF + IR se resgatar hoje'}</small><b class="neg">${brl(r.iof + r.ir)}</b>${r.aliqIR ? `<span class="dica">IR médio ${pctTxt(r.aliqIR)} sobre ${brl(r.ganho - r.iof)} de rendimento</span>` : ''}</div><div><small>Líquido</small><b>${brl(r.liquido)}</b></div></div>
+    ${r.impostosLotes.length && (i.cobra_ir !== false || i.cobra_iof !== false) ? `<details class="como-ir"><summary>🧾 Como o imposto foi calculado</summary>
+      <p class="dica">O IR é cobrado só sobre o rendimento, e a alíquota depende de quanto tempo cada aporte está guardado: até 180 dias 22,5% · 181 a 360 dias 20% · 361 a 720 dias 17,5% · mais de 720 dias 15%. IOF só nos 30 primeiros dias. ${i.saldo_base === 'liquido' ? 'Como a instituição mostra o saldo líquido, o app já desconta esse valor do saldo e do rendimento do dia.' : 'O saldo mostrado é bruto; o imposto só sai no resgate.'}</p>
+      <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Aporte de</th><th class="num">Ainda guardado</th><th class="num">Rendeu</th><th class="num">Dias</th><th class="num">IR</th><th class="num">Imposto</th><th class="num">Líquido</th></tr></thead><tbody>
+      ${r.impostosLotes.map((l) => `<tr><td>${fmtData(l.data)}</td><td class="num">${brl(l.principal)}</td><td class="num pos">${brl(l.ganho)}</td><td class="num">${l.dias}</td><td class="num">${pctTxt(l.aliqIR)}${l.aliqIOF ? `<br><small>+ IOF ${pctTxt(l.aliqIOF)}</small>` : ''}</td><td class="num neg">${brl(l.ir + l.iof)}</td><td class="num"><b>${brl(l.valor - l.ir - l.iof)}</b></td></tr>`).join('')}
+      </tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${brl(r.principal)}</b></td><td class="num pos"><b>${brl(r.ganho)}</b></td><td></td><td></td><td class="num neg"><b>${brl(r.ir + r.iof)}</b></td><td class="num"><b>${brl(r.liquido)}</b></td></tr></tfoot></table></div></details>` : ''}
     ${r.conferencias.some((c) => c.suspeita) ? `<div class="aviso" data-suspeita>⚠️ ${esc(TEXTO_SUSPEITA[r.conferencias.filter((c) => c.suspeita).pop().suspeita])} (conferência de ${fmtData(r.conferencias.filter((c) => c.suspeita).pop().data)})</div>` : ''}
     ${r.usouEstimado ? '<p class="dica">⚠️ Dias marcados “estimado” usam o último índice publicado pelo Banco Central; são corrigidos quando ele publicar ou quando você informar o saldo real.</p>' : ''}
     <div class="abas" role="tablist">${[['grafico', '📈 Gráficos e projeção'], ['mes', '📅 Mês a mês'], ['dia', '🗓️ Dia a dia']].map(([v, t]) => `<button class="aba ${abaCalc === v ? 'ativa' : ''}" data-calc-aba="${v}">${t}</button>`).join('')}</div>
@@ -494,6 +523,96 @@ function verCalculo(i, rerender) {
   });
 }
 
+// ---------- v1.6.9.2: aportes, resgates e saldos lançados — editar ou excluir ----------
+const movsDe = (i) => S.invHist.filter((h) => h.investimento_id === i.id && (h.tipo === 'aporte' || h.tipo === 'resgate' || h.tipo === 'saldo' || Number(h.aporte)))
+  .sort((a, b) => b.data.localeCompare(a.data) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+const tipoMov = (h) => (h.tipo === 'saldo' ? 'saldo' : h.tipo === 'resgate' || (!h.tipo && Number(h.aporte) < 0) ? 'resgate' : 'aporte');
+const ROT_MOV = { aporte: '➕ Aporte', resgate: '➖ Resgate', saldo: '✅ Saldo real' };
+/** Lançamento na conta criado junto com o aporte/resgate (mesma data, valor e descrição) */
+function lancLigado(i, h) {
+  const t = tipoMov(h); if (t === 'saldo') return null;
+  const v = Math.abs(Number(h.aporte)), desc = `${t === 'aporte' ? 'Aporte' : 'Resgate'}: ${i.nome}`;
+  return S.lancs.find((l) => l.origem === 'investimento' && l.descricao === desc && l.data_movimento === h.data && Math.abs(Number(l.valor) - emReais(v, i.moeda)) < 0.01) || null;
+}
+function movsLancadosHTML(i) {
+  const ms = movsDe(i);
+  if (!ms.length) return '';
+  return `<details class="movs-lancados" data-movs><summary>📜 Lançados (${ms.length}) — editar ou excluir</summary>
+    <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Data</th><th>Tipo</th><th class="num">Valor</th><th></th></tr></thead><tbody>
+    ${ms.map((h) => { const t = tipoMov(h), v = t === 'saldo' ? Number(h.valor_atual) : Math.abs(Number(h.aporte));
+      return `<tr data-mov="${h.id}"><td>${fmtData(h.data)}</td><td>${ROT_MOV[t]}</td><td class="num ${t === 'aporte' ? 'pos' : t === 'resgate' ? 'neg' : ''}">${t === 'resgate' ? '−' : ''}${moedaFmt(v, i.moeda)}</td>
+        <td class="num acoes-linha"><button type="button" class="btn btn-peq" data-mov-editar="${h.id}" title="Editar">✎</button><button type="button" class="btn btn-peq" data-mov-excluir="${h.id}" title="Excluir">🗑</button></td></tr>`; }).join('')}
+    </tbody></table></div><p class="dica">Ao editar ou excluir, o app refaz o cálculo do rendimento desde o começo.</p></details>`;
+}
+/** Acerta aplicado (e atual, nos manuais) do investimento quando um aporte/resgate muda */
+async function acertarTotais(i, delta) {
+  if (!delta) return;
+  const patch = { valor_aplicado: arred(Math.max(0, Number(i.valor_aplicado || 0) + delta)) };
+  if (!automatico(i)) patch.valor_atual = arred(Math.max(0, Number(i.valor_atual || 0) + delta));
+  await db.atualizar('investimentos', i.id, patch);
+}
+/** Saldo manual: o valor atual volta a ser o último saldo que sobrou no histórico */
+async function acertarSaldoManual(i) {
+  if (automatico(i)) return;
+  const resto = S.invHist.filter((h) => h.investimento_id === i.id).sort((a, b) => a.data.localeCompare(b.data)).pop();
+  if (resto) await db.atualizar('investimentos', i.id, { valor_atual: Number(resto.valor_atual), atualizado_em: resto.data });
+}
+function ligarMovsLancados(el, i, fechar, rerender) {
+  const achar = (id) => S.invHist.find((h) => h.id === id);
+  el.querySelectorAll('[data-mov-editar]').forEach((b) => b.onclick = () => { const h = achar(b.dataset.movEditar); if (!h) return; fechar(); formEditarMov(i, h, rerender); });
+  el.querySelectorAll('[data-mov-excluir]').forEach((b) => b.onclick = async () => {
+    const h = achar(b.dataset.movExcluir); if (!h) return;
+    const t = tipoMov(h), v = t === 'saldo' ? Number(h.valor_atual) : Math.abs(Number(h.aporte)), lig = lancLigado(i, h);
+    const txt = `Excluir ${ROT_MOV[t].slice(2).toLowerCase()} de <b>${moedaFmt(v, i.moeda)}</b> em <b>${fmtData(h.data)}</b>?${lig ? '<br>Há também um lançamento na conta com esse valor e data.' : ''}`;
+    const r = await confirmar('Excluir lançamento do investimento', txt, lig
+      ? [{ valor: 'so', rotulo: 'Excluir só aqui', classe: '' }, { valor: 'ambos', rotulo: 'Excluir aqui e na conta', classe: 'btn-perigo' }]
+      : [{ valor: 'so', rotulo: 'Excluir', classe: 'btn-perigo' }]);
+    if (!r) return;
+    await db.excluir('investimentos_historico', h.id);
+    if (t !== 'saldo') await acertarTotais(i, -Number(h.aporte)); 
+    if (r === 'ambos' && lig) { await db.excluir('lancamentos', lig.id); await recarregarLancamentos(); }
+    await recarregar();
+    if (t === 'saldo') await acertarSaldoManual(S.investimentos.find((x) => x.id === i.id) || i);
+    if (t === 'saldo' && !automatico(i)) await recarregar();
+    toast('Excluído. O rendimento foi recalculado.'); fechar(); rerender();
+  });
+}
+function formEditarMov(i, h, rerender) {
+  const t = tipoMov(h), v = t === 'saldo' ? Number(h.valor_atual) : Math.abs(Number(h.aporte)), lig = lancLigado(i, h);
+  modal(`Editar lançamento — ${i.nome}`, `
+    <form class="form">
+      ${t === 'saldo' ? '<p class="dica">Saldo real informado no 🔄.</p>' : `<div class="seg seg2"><label><input type="radio" name="op" value="1" ${t === 'aporte' ? 'checked' : ''}><span>➕ Aporte</span></label><label><input type="radio" name="op" value="-1" ${t === 'resgate' ? 'checked' : ''}><span>➖ Resgate</span></label></div>`}
+      <div class="linha2"><label>${t === 'saldo' ? 'Saldo' : 'Valor'} (${i.moeda === 'USD' ? 'US$' : 'R$'}) <input name="v" inputmode="decimal" required value="${String(v).replace('.', ',')}"></label>
+        <label>Data <input type="date" name="d" value="${h.data}" max="${hoje()}"></label></div>
+      ${lig ? '<label class="check"><input type="checkbox" name="lig" checked> Ajustar também o lançamento na conta (mesmo valor e data)</label>' : ''}
+      <div class="acoes"><span class="espaco"></span><button class="btn btn-primario">Salvar</button></div></form>`, (el, fechar) => {
+    const f = el.querySelector('form');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const nv = numero(f.v.value), d = f.d.value;
+      if (!(Number.isFinite(nv) && (t === 'saldo' ? nv >= 0 : nv > 0))) return toast('Informe o valor.', 'erro');
+      if (!d || d > hoje()) return toast('Data inválida.', 'erro');
+      await comCarregando(f.querySelector('.btn-primario'), async () => {
+        if (t === 'saldo') {
+          await db.atualizar('investimentos_historico', h.id, { data: d, valor_atual: nv });
+        } else {
+          const s = Number(f.querySelector('[name=op]:checked').value), novo = arred(s * nv);
+          await db.atualizar('investimentos_historico', h.id, { data: d, aporte: novo, tipo: s > 0 ? 'aporte' : 'resgate' });
+          await acertarTotais(i, novo - Number(h.aporte));
+          if (lig && f.lig?.checked) {
+            await db.atualizar('lancamentos', lig.id, { valor: emReais(nv, i.moeda), data_movimento: d, data_pagamento: d, tipo: s > 0 ? 'saida' : 'entrada',
+              situacao: s > 0 ? 'pago' : 'recebido', descricao: `${s > 0 ? 'Aporte' : 'Resgate'}: ${i.nome}`, ...((s > 0) !== (t === 'aporte') ? { categoria_id: null } : {}) });
+            await recarregarLancamentos();
+          }
+        }
+        await recarregar();
+        if (t === 'saldo') { await acertarSaldoManual(S.investimentos.find((x) => x.id === i.id) || i); if (!automatico(i)) await recarregar(); }
+      });
+      toast('Lançamento corrigido. O rendimento foi recalculado.'); fechar(); rerender();
+    };
+  });
+}
+
 function formAporte(i, rerender) {
   modal(`Aporte ou resgate — ${i.nome}`, `
     <form class="form">
@@ -503,11 +622,13 @@ function formAporte(i, rerender) {
       ${!automatico(i) ? '' : `<details class="colar-varios" data-varios><summary>📋 Lançar vários de uma vez (aportes antigos)</summary>
         <p class="dica">Uma linha por depósito: data e valor. Para resgate, use “-” ou a palavra resgate. Ex.:<br><code>15/01/2025 300,00</code><br><code>20/02/2025 1.200,50</code><br><code>10/03/2025 resgate 150</code></p>
         <textarea name="varios" rows="6" placeholder="15/01/2025 300,00"></textarea><p class="dica" data-varios-prev></p></details>`}
+      ${movsLancadosHTML(i)}
       <label class="check" data-lancar-l><input type="checkbox" name="lancar" checked> Registrar também na conta (aporte = despesa em Metas/Investimentos; resgate = receita)</label>
       <div class="linha2" data-bl><label>Conta <select name="conta">${opcoesContas(S.contas[0]?.id)}</select></label>
         <label data-cat-a>Categoria <select name="cat">${opcoesCatDesp(catPadrao(/invest/i))}</select></label></div>
       <div class="acoes"><span class="espaco"></span><button class="btn btn-primario">Salvar</button></div></form>`, (el, fechar) => {
     const f = el.querySelector('form');
+    ligarMovsLancados(el, i, fechar, rerender);
     const op = () => Number(f.querySelector('[name=op]:checked').value);
     f.lancar.onchange = () => { el.querySelector('[data-bl]').hidden = !f.lancar.checked; };
     f.querySelectorAll('[name=op]').forEach((r) => r.onchange = () => { el.querySelector('[data-cat-a]').hidden = op() < 0; });

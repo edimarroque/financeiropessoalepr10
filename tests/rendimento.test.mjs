@@ -105,3 +105,36 @@ t('validação: saldo abaixo do aportado e rendimento alto demais', () => {
   assert.equal(b.conferencias[0].suspeita, 'alto'); assert.equal(b.conferencias[0].pctSugerido, null);
 });
 console.log('fim3');
+// v1.6.9.2
+t('saldo líquido: rendimento do dia sai sem IR (22,5% no 1º semestre)', () => {
+  const ind = { CDI: cdi('2026-09-01', '2026-11-30') };
+  const b = R.calcularRendimento({ ...inv, percentual: 120 }, [{ data: '2026-09-01', tipo: 'aporte', aporte: 1000 }], ind, '2026-11-30');
+  const l = R.calcularRendimento({ ...inv, percentual: 120, saldo_base: 'liquido' }, [{ data: '2026-09-01', tipo: 'aporte', aporte: 1000 }], ind, '2026-11-30');
+  assert.ok(Math.abs(l.rendHoje - b.rendHoje * 0.775) <= 0.01, `${l.rendHoje} × ${b.rendHoje}`);
+  assert.ok(l.rendMes < b.rendMes && l.rendMes > 0);
+  assert.equal(b.impostosLotes.length, 1); assert.equal(b.impostosLotes[0].aliqIR, 0.225); assert.ok(Math.abs(b.aliqIR - 0.225) < 1e-9);
+  assert.ok(Math.abs(b.ganho - (b.bruto - b.principal)) < 0.01);
+});
+t('limite: 120% até R$ 10 mil e 100% acima', () => {
+  const ind = { CDI: cdi('2026-11-01', '2026-11-30') };
+  const base = { ...inv, percentual: 120, limite_valor: 10000, pct_acima: 100 };
+  const r = R.calcularRendimento(base, [{ data: '2026-11-02', tipo: 'aporte', aporte: 20000 }], ind, '2026-11-04');
+  // 1º dia útil após o aporte (03/11): 10000×0,0006 + 10000×0,0005 = 11
+  assert.equal(r.dias.find((d) => d.data === '2026-11-03').rendDia, 11);
+  const s = R.calcularRendimento(base, [{ data: '2026-11-02', tipo: 'aporte', aporte: 5000 }], ind, '2026-11-04');
+  assert.equal(s.dias.find((d) => d.data === '2026-11-03').rendDia, 3);
+});
+t('taxa por época: 100% até 31/10, depois 120%', () => {
+  const ind = { CDI: cdi('2026-10-01', '2026-11-30') };
+  const r = R.calcularRendimento({ ...inv, percentual: 120, periodos: [{ ate: '2026-10-31', percentual: 100 }] }, [{ data: '2026-10-01', tipo: 'aporte', aporte: 1000 }], ind, '2026-11-30');
+  const out = r.dias.find((d) => d.data === '2026-10-02'), nov = r.dias.find((d) => d.data === '2026-11-03');
+  assert.ok(Math.abs(out.rendDia / 1000 - 0.0005) < 0.00002); assert.ok(nov.rendDia / 1000 > 0.00059);
+  const p = R.lerPeriodos('até 31/12/2024 100\nlixo\naté 30/06/2024 95,5%');
+  assert.deepEqual(p.itens, [{ ate: '2024-06-30', percentual: 95.5 }, { ate: '2024-12-31', percentual: 100 }]); assert.equal(p.erros.length, 1);
+  assert.equal(R.textoPeriodos(p.itens), 'até 30/06/2024 95,5%\naté 31/12/2024 100%');
+});
+console.log('fim4');
+t('colar vários: valor de 4+ dígitos sem ponto de milhar', () => {
+  const { itens } = R.lerAportesColados('26/11/2024 1139,28\n01/10/2024 R$ 1.200,50\n02/10/2024 12000\n03/10/2024 resgate 2500,5\n04/10/2024 300');
+  assert.deepEqual(itens.map((x) => x.valor * x.sinal), [1200.5, 12000, -2500.5, 300, 1139.28]);
+});

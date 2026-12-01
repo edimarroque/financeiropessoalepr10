@@ -62,9 +62,30 @@ function indiceEm(mapa, iso) {
   return { v: mapa.get(melhor), est: true, de: melhor };
 }
 
-/** Fator de um dia útil pela regra (sem considerar "rende todo dia") */
-function fatorDiaUtil(inv, iso, ind) {
-  const p = Number(inv.percentual || 0);
+/** v1.6.9.2: taxa por época — inv.periodos = [{ ate: 'AAAA-MM-DD', percentual }]; depois da última época vale inv.percentual */
+export function percentualEm(inv, iso) {
+  const ps = Array.isArray(inv.periodos) ? [...inv.periodos].filter((x) => x && x.ate && Number.isFinite(Number(x.percentual))).sort((a, b) => a.ate.localeCompare(b.ate)) : [];
+  for (const x of ps) if (iso <= x.ate) return Number(x.percentual);
+  return Number(inv.percentual || 0);
+}
+/** Lê o texto "até 31/12/2024 100" (uma linha por época) → [{ ate, percentual }] */
+export function lerPeriodos(txt) {
+  const itens = [], erros = [];
+  for (const bruta of String(txt || '').split(/\n+/)) {
+    const l = bruta.trim(); if (!l) continue;
+    const m = l.match(/(\d{1,2})\/(\d{1,2})\/(\d{4}).*?(\d+(?:[.,]\d+)?)\s*%?\s*$/);
+    if (!m) { erros.push(l); continue; }
+    const ate = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`, pct = Number(m[4].replace(',', '.'));
+    if (!(pct >= 0 && pct <= 1000)) { erros.push(l); continue; }
+    itens.push({ ate, percentual: pct });
+  }
+  return { itens: itens.sort((a, b) => a.ate.localeCompare(b.ate)), erros };
+}
+export const textoPeriodos = (ps) => (Array.isArray(ps) ? ps : []).map((x) => `até ${x.ate.slice(8, 10)}/${x.ate.slice(5, 7)}/${x.ate.slice(0, 4)} ${String(x.percentual).replace('.', ',')}%`).join('\n');
+
+/** Fator de um dia útil pela regra (sem considerar "rende todo dia"); pFixo = % forçado (ex.: acima do limite) */
+function fatorDiaUtil(inv, iso, ind, pFixo = null) {
+  const p = pFixo != null ? pFixo : percentualEm(inv, iso);
   if (inv.indexador === 'PRE') return { f: Math.pow(1 + p / 100, 1 / 252), indice: null, est: false };
   if (inv.indexador === 'IPCA') {
     const ref = iso.slice(0, 7), x = indiceEm(ind.IPCA, `${ref}-01`);
@@ -94,7 +115,7 @@ export function separarHistorico(hist) {
  */
 export function calcularRendimento(inv, hist, ind = {}, ate) {
   const { eventos, movs } = separarHistorico(hist);
-  const vazio = { dias: [], bruto: 0, liquido: 0, iof: 0, ir: 0, principal: 0, rendTotal: 0, conferencias: [], rendHoje: 0, rendMes: 0, usouEstimado: false };
+  const vazio = { dias: [], bruto: 0, liquido: 0, iof: 0, ir: 0, principal: 0, rendTotal: 0, conferencias: [], rendHoje: 0, rendMes: 0, usouEstimado: false, ganho: 0, aliqIR: 0, impostosLotes: [] };
   if (!movs.length) return vazio;
   const lotes = [], dias = [], conferencias = [];
   let resgatadoGanho = 0, usouEstimado = false, iniPeriodo = 0; // índice em `dias` do 1º dia após a última conferência
@@ -103,16 +124,28 @@ export function calcularRendimento(inv, hist, ind = {}, ate) {
   for (let d = movs[0].data; d <= ate; d = somaDia(d, 1)) {
     const util = diaUtil(d);
     // 1) rendimento do dia (lotes de dias anteriores)
-    let rendDia = 0, info = { indice: null, est: false };
+    let rendDia = 0, rendDiaLiq = 0, info = { indice: null, est: false };
     if (inv.indexador && (util || todoDia)) {
-      let f;
-      if (util) { info = fatorDiaUtil(inv, d, ind); f = info.f; } else { let u = somaDia(d, -1); while (!diaUtil(u)) u = somaDia(u, -1); info = fatorDiaUtil(inv, u, ind); f = info.f; }
+      let f, ref = d;
+      if (!util) { ref = somaDia(d, -1); while (!diaUtil(ref)) ref = somaDia(ref, -1); }
+      info = fatorDiaUtil(inv, ref, ind); f = info.f;
+      // v1.6.9.2: limite — o % vale até `limite_valor`; o que passar rende `pct_acima` (ex.: Mercado Pago 120% até R$ 10 mil, 100% acima)
+      const lim = Number(inv.limite_valor || 0);
+      if (lim > 0) {
+        const total = lotes.reduce((s, l) => s + (l.data < d && l.valor > 0 ? l.valor : 0), 0);
+        if (total > lim) { const f2 = fatorDiaUtil(inv, ref, ind, Number(inv.pct_acima ?? 100)).f; f = 1 + (lim * (f - 1) + (total - lim) * (f2 - 1)) / total; }
+      }
       if (todoDia) f = Math.pow(f, 252 / 365);
-      for (const l of lotes) if (l.data < d && l.valor > 0) { const novo = l.valor * f; rendDia += novo - l.valor; l.valor = novo; }
+      for (const l of lotes) if (l.data < d && l.valor > 0) {
+        const novo = l.valor * f, inc = novo - l.valor, dd = diasCorridos(l.data, d);
+        rendDia += inc;
+        rendDiaLiq += inc * (inv.cobra_iof === false ? 1 : 1 - aliquotaIOF(dd)) * (inv.cobra_ir === false ? 1 : 1 - aliquotaIR(dd));
+        l.valor = novo;
+      }
       if (info.est && rendDia) usouEstimado = true;
     }
     // 2) aportes, resgates e saldos reais do dia, na ordem em que foram registrados
-    const linha = { data: d, util, indice: info.indice, indiceEstimado: !!info.est, rendDia, rendReal: null, mov: 0, saldo: 0, real: null };
+    const linha = { data: d, util, indice: info.indice, indiceEstimado: !!info.est, rendDia, fracLiq: rendDia > 0 ? rendDiaLiq / rendDia : 1, rendReal: null, mov: 0, saldo: 0, real: null };
     while (ei < eventos.length && eventos[ei].data === d) {
       const ev = eventos[ei++];
       if (ev.saldo == null) {
@@ -157,14 +190,22 @@ export function calcularRendimento(inv, hist, ind = {}, ate) {
     dias.push(linha);
   }
   let iof = 0, ir = 0;
-  for (const l of lotes) { const t = impostos(inv, l, ate); iof += t.iof; ir += t.ir; }
+  const impostosLotes = [];
+  for (const l of lotes) {
+    const t = impostos(inv, l, ate); iof += t.iof; ir += t.ir;
+    if (l.valor > 0.005) { const dd = diasCorridos(l.data, ate); impostosLotes.push({ data: l.data, principal: r2(l.principal), valor: r2(l.valor), ganho: r2(l.valor - l.principal), dias: dd,
+      aliqIR: inv.cobra_ir === false ? 0 : aliquotaIR(dd), aliqIOF: inv.cobra_iof === false ? 0 : aliquotaIOF(dd), ir: r2(t.ir), iof: r2(t.iof) }); }
+  }
   const bruto = lotes.reduce((s, l) => s + l.valor, 0), principal = lotes.reduce((s, l) => s + l.principal, 0);
-  const val = (x) => (x.rendReal != null ? x.rendReal : x.rendDia);
+  // v1.6.9.2: com saldo líquido, o rendimento do dia/mês também sai sem IR/IOF (igual ao que a instituição credita)
+  const liqBase = inv.saldo_base === 'liquido';
+  const val = (x) => (x.rendReal != null ? x.rendReal : x.rendDia) * (liqBase ? (x.fracLiq ?? 1) : 1);
   const rendHoje = dias.length && dias[dias.length - 1].data === ate ? val(dias[dias.length - 1]) : 0;
   const rendMes = dias.filter((x) => x.data.slice(0, 7) === ate.slice(0, 7)).reduce((s, x) => s + val(x), 0);
-  for (const x of dias) { x.rendDia = r2(x.rendDia * 100) / 100; if (x.rendReal != null) x.rendReal = Math.round(x.rendReal * 10000) / 10000; x.saldo = r2(x.saldo); }
+  for (const x of dias) { x.rendLiq = Math.round((x.rendReal != null ? x.rendReal : x.rendDia) * (x.fracLiq ?? 1) * 10000) / 10000; x.rendDia = r2(x.rendDia * 100) / 100; if (x.rendReal != null) x.rendReal = Math.round(x.rendReal * 10000) / 10000; x.saldo = r2(x.saldo); }
   return { dias, bruto: r2(bruto), liquido: r2(bruto - iof - ir), iof: r2(iof), ir: r2(ir), principal: r2(principal),
-    rendTotal: r2(bruto - principal + resgatadoGanho), conferencias, rendHoje: Math.round(rendHoje * 100) / 100, rendMes: r2(rendMes), usouEstimado };
+    rendTotal: r2(bruto - principal + resgatadoGanho), conferencias, rendHoje: Math.round(rendHoje * 100) / 100, rendMes: r2(rendMes), usouEstimado,
+    ganho: r2(bruto - principal), aliqIR: bruto - principal - iof > 0.005 ? ir / (bruto - principal - iof) : 0, impostosLotes };
 }
 
 // ---------- resumo mês a mês, projeção e colar vários aportes (v1.6.9) ----------
@@ -221,7 +262,7 @@ export function lerAportesColados(texto) {
     const l = bruta.trim(); if (!l) continue;
     const md = l.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
     const resto = md ? l.replace(md[0], ' ') : l;
-    const mv = resto.match(/-?\s*(?:R\$\s*)?\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|-?\s*(?:R\$\s*)?\d+(?:[.,]\d{1,2})?/);
+    const mv = resto.match(/-?\s*(?:R\$\s*)?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?(?!\d)|-?\s*(?:R\$\s*)?\d+(?:[.,]\d{1,2})?/); // v1.6.9.2: “1139,28” (sem ponto de milhar) lia 113
     if (!md || !mv) { erros.push(bruta); continue; }
     const ano = md[3].length === 2 ? `20${md[3]}` : md[3];
     const data = `${ano}-${md[2].padStart(2, '0')}-${md[1].padStart(2, '0')}`;

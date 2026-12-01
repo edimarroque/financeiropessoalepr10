@@ -662,5 +662,10 @@ main#tela { min-width: 0; }
 .colar-varios summary { cursor: pointer; color: var(--acento); font-weight: 600; font-size: .9rem; }
 .colar-varios textarea { width: 100%; font-family: ui-monospace, monospace; }
 .colar-varios code { font-size: .8rem; }
+/* v1.6.9.2 */
+.movs-lancados summary, .como-ir summary { cursor: pointer; color: var(--acento); font-weight: 600; font-size: .9rem; }
+.movs-lancados .tabela td, .movs-lancados .tabela th { padding-top: 4px; padding-bottom: 4px; }
+.como-ir { margin: 6px 0 10px; }
+.dica-ir { color: var(--suave); font-size: .78rem; white-space: nowrap; }
 .proj-campos { max-width: 480px; }
 .tabela-calculo tfoot td { border-top: 2px solid var(--borda); }
