@@ -4,7 +4,7 @@ import { S, recarregarExtras, recarregarLancamentos, nomeCategoria } from '../st
 import { hoje, fmtData, arred, progressoMeta, mesesParaQuitar, projecaoSaldo, nomeMes, partes, MESES_CURTOS, montar, mesDe } from '../calc.js';
 import { esc, brl, pct, numero, modal, toast, confirmar, comCarregando, barra } from '../ui.js';
 import { barras, rosca, linhas, PALETA } from '../components/graficos.js';
-import { composicao, saldoContaBRL, registrarPatrimonio, valorInvEm } from '../servicos/patrimonio.js';
+import { composicao, saldoContaBRL, registrarPatrimonio, valorInvEm, meuInv, ajusteTerceiro, gravarAjusteTerceiro } from '../servicos/patrimonio.js';
 import { automatico, calcularInv, atualizarIndices, ultimosIndices, mapasIndices } from '../servicos/indices.js';
 import { descreverRegra, NOMES_INDEXADOR, TEXTO_SUSPEITA, resumoMensal, taxaAnual, projetar, lerAportesColados, lerPeriodos, textoPeriodos } from '../rendimento.js';
 import { emReais, moedaFmt, cotacaoUSD } from '../servicos/cotacao.js';
@@ -49,12 +49,12 @@ function visao(el) {
   const ant = hist.length > 1 ? hist[hist.length - 2] : null;
   const varMes = ant ? c.total - Number(ant.total) : null;
   const bens = [{ nome: 'Contas', valor: Math.max(0, c.contas), cor: '#6366f1' }, { nome: 'Investimentos', valor: c.investimentos, cor: '#10b981' }, { nome: 'A receber', valor: c.aReceber, cor: '#f59e0b' }].filter((x) => x.valor > 0);
-  const porClasse = Object.entries(CLASSES).map(([k, [ic, nome]], i) => ({ nome: `${ic} ${nome}`, valor: S.investimentos.filter((x) => x.ativo && x.classe === k).reduce((s, x) => s + emReais(valorInvEm(x), x.moeda), 0), cor: PALETA[i] })).filter((x) => x.valor > 0);
+  const porClasse = Object.entries(CLASSES).map(([k, [ic, nome]], i) => ({ nome: `${ic} ${nome}`, valor: S.investimentos.filter((x) => x.ativo && meuInv(x) && x.classe === k).reduce((s, x) => s + emReais(valorInvEm(x), x.moeda), 0), cor: PALETA[i] })).filter((x) => x.valor > 0);
   el.innerHTML = `
     <section class="kpis">
       <div class="kpi kpi-saldo"><small>Patrimônio líquido</small><b class="${c.total >= 0 ? '' : 'neg'}">${brl(c.total)}</b><span>${varMes === null ? 'primeiro registro' : `${varMes >= 0 ? '▲' : '▼'} ${brl(Math.abs(varMes))} vs. mês anterior`}</span></div>
       <div class="kpi kpi-contas"><small>Em contas</small><b>${brl(c.contas)}</b><span>${S.contas.filter((x) => x.ativo).length} conta(s)</span></div>
-      <div class="kpi kpi-rec"><small>Investido</small><b>${brl(c.investimentos)}</b><span>${S.investimentos.filter((x) => x.ativo).length} aplicação(ões)</span></div>
+      <div class="kpi kpi-rec"><small>Investido</small><b>${brl(c.investimentos)}</b><span>${S.investimentos.filter((x) => x.ativo && meuInv(x)).length} aplicação(ões)</span></div>
       <div class="kpi kpi-desp"><small>Dívidas</small><b class="${c.dividas ? 'neg' : ''}">${brl(c.dividas)}</b><span>${c.aReceber ? `a receber ${brl(c.aReceber)}` : 'em aberto'}</span></div>
     </section>
     <div class="grade2">
@@ -217,38 +217,48 @@ function textoIR(i, r) {
 
 function investimentos(el, rerender) {
   const ativos = S.investimentos.filter((i) => i.ativo);
+  const meus = ativos.filter(meuInv), deles = ativos.filter((i) => !meuInv(i));
   const calc = new Map(ativos.filter(automatico).map((i) => [i.id, calcularInv(i)]));
   const atual = (i) => (automatico(i) ? valorInvEm(i) : Number(i.valor_atual));
   const aplicado = (i) => (automatico(i) ? calc.get(i.id).principal : Number(i.valor_aplicado));
-  const tot = ativos.reduce((s, i) => s + emReais(atual(i), i.moeda), 0), apl = ativos.reduce((s, i) => s + emReais(aplicado(i), i.moeda), 0);
+  const soma = (lista, f) => lista.reduce((s, i) => s + emReais(f(i), i.moeda), 0);
+  // v1.6.10: dinheiro de terceiros fica fora do Valor atual, Aplicado, Rendimento e do patrimônio
+  const tot = soma(meus, atual), apl = soma(meus, aplicado);
   const ganho = tot - apl;
-  const hojeAuto = [...calc.values()].reduce((s, r) => s + r.rendHoje, 0), mesAuto = [...calc.values()].reduce((s, r) => s + r.rendMes, 0);
+  const calcMeus = meus.filter((i) => calc.has(i.id)).map((i) => calc.get(i.id));
+  const hojeAuto = calcMeus.reduce((s, r) => s + r.rendHoje, 0), mesAuto = calcMeus.reduce((s, r) => s + r.rendMes, 0);
   const ult = ultimosIndices();
+  const linha = (i, base) => { const a = atual(i), ap = aplicado(i), g = a - ap, pr = ap ? g / ap : 0, r = calc.get(i.id), conf = r ? ultimaConferencia(i) : null;
+    const info = r ? [descreverRegra(i), i.instituicao, conf ? `conferido ${fmtData(conf.data)}` : 'sem conferência'].filter(Boolean).join(' · ')
+      : [i.subtipo, i.instituicao, i.rentabilidade].filter(Boolean).join(' · ') + `${i.vencimento ? ` · vence ${fmtData(i.vencimento)}` : ''} · atualizado ${fmtData(i.atualizado_em)}`;
+    return `<tr data-inv="${i.id}"><td><b>${esc(i.nome)}</b>${r ? ' <span class="pill" title="Rendimento calculado sozinho">🤖 automático</span>' : ''}${i.terceiro ? ` <span class="pill pill-amarela" title="Não entra no seu patrimônio">🤝 ${esc(i.terceiro_de || 'de terceiros')}</span>` : ''}<br><small>${esc(info)}</small>
+        ${i.meta ? `<div class="meta-inv">${barra(a, Number(i.meta))}<small>meta ${brl(i.meta)} · ${pct(Math.min(1, a / Number(i.meta)))}</small></div>` : ''}</td>
+      <td class="num"><b>${r ? '≈ ' : ''}${moedaFmt(a, i.moeda)}</b>${i.moeda === 'USD' ? `<br><small>${brl(emReais(a, 'USD'))}</small>` : ''}${r ? `<br><small class="${r.rendHoje >= 0 ? 'pos' : 'neg'}">${sinalBrl(r.rendHoje)} hoje${i.saldo_base === 'liquido' ? ' (líquido)' : ''}</small>${textoIR(i, r)}` : ''}</td>
+      <td class="num opc">${moedaFmt(ap, i.moeda)}</td>
+      <td class="num ${g >= 0 ? 'pos' : 'neg'}">${(pr * 100).toFixed(r ? 2 : 1).replace('.', ',')}%</td>
+      <td class="num acoes-linha">${r ? `<button class="btn btn-peq" data-calculo="${i.id}" title="Ver cálculo dia a dia">🧮</button>` : ''}<button class="btn btn-peq" data-atualizar="${i.id}" title="${r ? 'Informar saldo real' : 'Atualizar valor'}">🔄</button><button class="btn btn-peq" data-aporte="${i.id}" title="Aporte/resgate">±</button><button class="btn btn-peq" data-editar="${i.id}" title="Editar">✎</button></td></tr>`; };
+  const tabela = (lista) => `<div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Aplicação</th><th class="num">Atual</th><th class="num opc">Aplicado</th><th class="num">Rend.</th><th></th></tr></thead><tbody>${lista.map(linha).join('')}</tbody></table></div>`;
+  const tD = soma(deles, atual), aD = soma(deles, aplicado), gD = tD - aD;
+  const hD = deles.filter((i) => calc.has(i.id)).reduce((s, i) => s + calc.get(i.id).rendHoje, 0);
   el.innerHTML = `
     <div class="cab-lista"><p class="dica">Cofrinhos/caixinhas rendem sozinhos pela regra da instituição (índices oficiais do Banco Central). Os demais: atualize o valor de vez em quando.</p>
       <div class="acoes-linha"><button class="btn" data-cofrinho>+ Cofrinho</button><button class="btn btn-primario" data-novo>+ Investimento</button></div></div>
     <div class="resumo-linha"><div><small>Valor atual</small><b>${brl(tot)}</b></div><div><small>Aplicado</small><b>${brl(apl)}</b></div>
       <div><small>Rendimento</small><b class="${ganho >= 0 ? 'pos' : 'neg'}">${brl(ganho)}</b></div><div><small>Rentab. total</small><b class="${ganho >= 0 ? 'pos' : 'neg'}">${apl ? (ganho / apl * 100).toFixed(2).replace('.', ',') + '%' : '—'}</b></div></div>
-    ${calc.size ? `<p class="dica" data-indices>🤖 Rendimento estimado dos automáticos: <b class="${hojeAuto >= 0 ? 'pos' : 'neg'}">${sinalBrl(hojeAuto)}</b> hoje · <b class="${mesAuto >= 0 ? 'pos' : 'neg'}">${sinalBrl(mesAuto)}</b> no mês.
+    ${deles.length ? '<p class="dica">Os valores acima são só seus — o dinheiro de terceiros está na seção “🤝 De terceiros”, abaixo.</p>' : ''}
+    ${calc.size ? `<p class="dica" data-indices>${calcMeus.length ? `🤖 Rendimento estimado dos seus automáticos: <b class="${hojeAuto >= 0 ? 'pos' : 'neg'}">${sinalBrl(hojeAuto)}</b> hoje · <b class="${mesAuto >= 0 ? 'pos' : 'neg'}">${sinalBrl(mesAuto)}</b> no mês.` : ''}
       Índices do Banco Central: ${ult.CDI ? `CDI ${num2(ult.CDI.valor, 4)}% ao dia (${fmtData(ult.CDI.data)})` : 'CDI ainda não carregado'}${ult.SELIC ? ` · Selic ${num2(ult.SELIC.valor, 4)}% ao dia` : ''}${ult.IPCA ? ` · IPCA ${num2(ult.IPCA.valor)}% (${nomeMes(Number(ult.IPCA.data.slice(5, 7)))})` : ''}
       <button class="btn-link" data-atualizar-indices>atualizar índices</button></p>` : ''}
     ${Object.entries(CLASSES).map(([k, [ic, nome]]) => {
-      const lista = ativos.filter((i) => i.classe === k);
+      const lista = meus.filter((i) => i.classe === k);
       if (!lista.length) return '';
-      const st = lista.reduce((s, i) => s + emReais(atual(i), i.moeda), 0);
-      return `<section class="cartao-bloco"><div class="cab-lista"><h2>${ic} ${nome}</h2><span class="pill">${brl(st)} · ${tot ? pct(st / tot) : '—'}</span></div>
-        <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Aplicação</th><th class="num">Atual</th><th class="num opc">Aplicado</th><th class="num">Rend.</th><th></th></tr></thead><tbody>
-        ${lista.map((i) => { const a = atual(i), ap = aplicado(i), g = a - ap, pr = ap ? g / ap : 0, r = calc.get(i.id), conf = r ? ultimaConferencia(i) : null;
-          const info = r ? [descreverRegra(i), i.instituicao, conf ? `conferido ${fmtData(conf.data)}` : 'sem conferência'].filter(Boolean).join(' · ')
-            : [i.subtipo, i.instituicao, i.rentabilidade].filter(Boolean).join(' · ') + `${i.vencimento ? ` · vence ${fmtData(i.vencimento)}` : ''} · atualizado ${fmtData(i.atualizado_em)}`;
-          return `<tr data-inv="${i.id}"><td><b>${esc(i.nome)}</b>${r ? ' <span class="pill" title="Rendimento calculado sozinho">🤖 automático</span>' : ''}<br><small>${esc(info)}</small>
-              ${i.meta ? `<div class="meta-inv">${barra(a, Number(i.meta))}<small>meta ${brl(i.meta)} · ${pct(Math.min(1, a / Number(i.meta)))}</small></div>` : ''}</td>
-            <td class="num"><b>${r ? '≈ ' : ''}${moedaFmt(a, i.moeda)}</b>${i.moeda === 'USD' ? `<br><small>${brl(emReais(a, 'USD'))}</small>` : ''}${r ? `<br><small class="${r.rendHoje >= 0 ? 'pos' : 'neg'}">${sinalBrl(r.rendHoje)} hoje${i.saldo_base === 'liquido' ? ' (líquido)' : ''}</small>${textoIR(i, r)}` : ''}</td>
-            <td class="num opc">${moedaFmt(ap, i.moeda)}</td>
-            <td class="num ${g >= 0 ? 'pos' : 'neg'}">${(pr * 100).toFixed(r ? 2 : 1).replace('.', ',')}%</td>
-            <td class="num acoes-linha">${r ? `<button class="btn btn-peq" data-calculo="${i.id}" title="Ver cálculo dia a dia">🧮</button>` : ''}<button class="btn btn-peq" data-atualizar="${i.id}" title="${r ? 'Informar saldo real' : 'Atualizar valor'}">🔄</button><button class="btn btn-peq" data-aporte="${i.id}" title="Aporte/resgate">±</button><button class="btn btn-peq" data-editar="${i.id}" title="Editar">✎</button></td></tr>`; }).join('')}
-        </tbody></table></div></section>`;
-    }).join('') || '<p class="dica">Nenhum investimento cadastrado.</p>'}
+      const st = soma(lista, atual);
+      return `<section class="cartao-bloco"><div class="cab-lista"><h2>${ic} ${nome}</h2><span class="pill">${brl(st)} · ${tot ? pct(st / tot) : '—'}</span></div>${tabela(lista)}</section>`;
+    }).join('') || (deles.length ? '' : '<p class="dica">Nenhum investimento cadastrado.</p>')}
+    ${deles.length ? `<section class="cartao-bloco bloco-terceiros" data-terceiros><div class="cab-lista"><h2>🤝 De terceiros</h2><span class="pill pill-amarela">${brl(tD)}</span></div>
+      <p class="dica">Dinheiro de outras pessoas guardado com você: calcula igual (CDI, IR, dia a dia, saldo real), mas não entra no seu patrimônio.</p>
+      <div class="resumo-linha"><div><small>Total de terceiros</small><b>${brl(tD)}</b></div><div><small>Aplicado</small><b>${brl(aD)}</b></div><div><small>Rendimento</small><b class="${gD >= 0 ? 'pos' : 'neg'}">${brl(gD)}</b></div>${deles.some((i) => calc.has(i.id)) ? `<div><small>Hoje</small><b class="${hD >= 0 ? 'pos' : 'neg'}">${sinalBrl(hD)}</b></div>` : ''}</div>
+      ${tabela(deles)}</section>` : ''}
     ${S.investimentos.some((i) => !i.ativo) ? `<details><summary class="dica">Encerrados (${S.investimentos.filter((i) => !i.ativo).length})</summary>${S.investimentos.filter((i) => !i.ativo).map((i) => `<p>${esc(i.nome)} <button class="btn-link" data-editar="${i.id}">editar</button></p>`).join('')}</details>` : ''}`;
   el.querySelector('[data-novo]').onclick = () => formInvest(null, rerender);
   el.querySelector('[data-cofrinho]').onclick = () => formInvest(null, rerender, true);
@@ -275,6 +285,8 @@ function formInvest(i, rerender, cofrinho = false) {
       <div class="linha2"><label>Instituição <input name="inst" maxlength="60" list="lista-inst" value="${esc(i?.instituicao || '')}" placeholder="Mercado Pago, Nubank, PicPay, Inter…"></label>
         <label>Moeda <select name="moeda"><option value="BRL">R$ Real</option><option value="USD" ${i?.moeda === 'USD' ? 'selected' : ''}>US$ Dólar</option></select></label></div>
       <datalist id="lista-inst">${INSTITUICOES.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <label class="check"><input type="checkbox" name="terceiro" ${i?.terceiro ? 'checked' : ''}> 🤝 Dinheiro de outra pessoa (não entra no meu patrimônio)</label>
+      <label data-de-quem ${i?.terceiro ? '' : 'hidden'}>De quem <input name="terceiroDe" maxlength="60" value="${esc(i?.terceiro_de || '')}" placeholder="Ex.: Maria (mãe)"></label>
       <label class="check"><input type="checkbox" name="auto" ${auto ? 'checked' : ''}> 🤖 Calcular o rendimento sozinho pela regra da instituição</label>
       <fieldset class="regra-auto" data-regra ${auto ? '' : 'hidden'}>
         <div class="linha2"><label>Rende pelo <select name="indexador">${Object.entries(NOMES_INDEXADOR).map(([k, n]) => `<option value="${k}" ${k === ix ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -313,6 +325,7 @@ function formInvest(i, rerender, cofrinho = false) {
       const ra = el.querySelector('[data-rot-apl]'); if (ra) ra.textContent = a ? 'Primeiro aporte' : 'Valor aplicado';
     };
     f.auto.onchange = alternar;
+    f.terceiro.onchange = () => { el.querySelector('[data-de-quem]').hidden = !f.terceiro.checked; if (f.terceiro.checked) f.terceiroDe.focus(); };
     f.indexador.onchange = () => { const v = f.indexador.value; el.querySelector('[data-rot-pct]').textContent = v === 'PRE' ? 'Taxa (% ao ano)' : v === 'IPCA' ? 'IPCA + (% ao ano)' : '% do índice'; if (v === 'PRE' || v === 'IPCA') { if (f.percentual.value === '100') f.percentual.value = ''; } else if (!f.percentual.value) f.percentual.value = '100'; };
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -329,7 +342,21 @@ function formInvest(i, rerender, cofrinho = false) {
         vencimento: f.venc.value || null, liquidez: f.liq.value.trim(), ativo: i ? f.ativo.checked : true, cofrinho: ehCofre,
         indexador: a ? f.indexador.value : null, percentual: a ? pctV : null, dias_uteis: f.uteis.checked, cobra_ir: f.ir.checked, cobra_iof: f.iof.checked,
         saldo_base: f.base.value, meta: Number.isFinite(meta) && meta > 0 ? meta : null,
-        limite_valor: a && limV ? limV : null, pct_acima: a ? pAcima : null, periodos: a && per.itens.length ? per.itens : null };
+        limite_valor: a && limV ? limV : null, pct_acima: a ? pAcima : null, periodos: a && per.itens.length ? per.itens : null,
+        terceiro: f.terceiro.checked, terceiro_de: f.terceiro.checked ? (f.terceiroDe.value.trim() || null) : null };
+      if (dados.terceiro && !dados.terceiro_de) return toast('Informe de quem é o dinheiro.', 'erro');
+      // mudou de dono (meu ↔ terceiros): mostra os meses já gravados do histórico que mudam e só grava com confirmação
+      let ajuste = [];
+      if (i && !!i.terceiro !== dados.terceiro) {
+        ajuste = ajusteTerceiro(i, dados.terceiro);
+        if (ajuste.length) {
+          const tab = `<div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Mês</th><th class="num">Investido antes</th><th class="num">depois</th><th class="num">Patrimônio antes</th><th class="num">depois</th></tr></thead><tbody>${ajuste.map((x) => `<tr><td>${esc(x.mes)}</td><td class="num">${brl(x.antesInv)}</td><td class="num">${brl(x.depoisInv)}</td><td class="num">${brl(x.antesTotal)}</td><td class="num"><b>${brl(x.depoisTotal)}</b></td></tr>`).join('')}</tbody></table></div>`;
+          const r = await confirmar('Ajustar o histórico do patrimônio?', `${dados.terceiro ? `“${esc(i.nome)}” vai sair do seu patrimônio.` : `“${esc(i.nome)}” vai voltar para o seu patrimônio.`} Estes meses já gravados mudam (o mês atual se ajusta sozinho):${tab}`,
+            [{ valor: 'nao', rotulo: 'Só daqui pra frente' }, { valor: 'sim', rotulo: 'Ajustar os meses', classe: 'btn-primario' }]);
+          if (!r) return;
+          if (r !== 'sim') ajuste = [];
+        }
+      }
       let apl = null, atu = null, saldoHoje = null;
       if (f.aplicado) {
         apl = numero(f.aplicado.value);
@@ -343,6 +370,7 @@ function formInvest(i, rerender, cofrinho = false) {
         if (i) {
           await db.atualizar('investimentos', i.id, dados);
           if (!a && atu != null && Number(i.valor_atual) !== atu) await db.inserir('investimentos_historico', [{ investimento_id: i.id, data: hoje(), valor_atual: atu, aporte: 0 }]);
+          if (ajuste.length) await gravarAjusteTerceiro(ajuste);
         } else {
           const [n] = await db.inserir('investimentos', [dados]);
           const dt = a ? f.dataApl.value : hoje();
@@ -624,8 +652,9 @@ function formAporte(i, rerender) {
         <p class="dica">Uma linha por depósito: data e valor. Para resgate, use “-” ou a palavra resgate. Ex.:<br><code>15/01/2025 300,00</code><br><code>20/02/2025 1.200,50</code><br><code>10/03/2025 resgate 150</code></p>
         <textarea name="varios" rows="6" placeholder="15/01/2025 300,00"></textarea><p class="dica" data-varios-prev></p></details>`}
       ${movsLancadosHTML(i)}
-      <label class="check" data-lancar-l><input type="checkbox" name="lancar" checked> Registrar também na conta (aporte = despesa em Metas/Investimentos; resgate = receita)</label>
-      <div class="linha2" data-bl><label>Conta <select name="conta">${opcoesContas(S.contas[0]?.id)}</select></label>
+      ${i.terceiro ? `<p class="dica">🤝 Dinheiro de ${esc(i.terceiro_de || 'outra pessoa')}: não é despesa nem receita sua, por isso “Registrar também na conta” vem desmarcado.</p>` : ''}
+      <label class="check" data-lancar-l><input type="checkbox" name="lancar" ${i.terceiro ? '' : 'checked'}> Registrar também na conta (aporte = despesa em Metas/Investimentos; resgate = receita)</label>
+      <div class="linha2" data-bl ${i.terceiro ? 'hidden' : ''}><label>Conta <select name="conta">${opcoesContas(S.contas[0]?.id)}</select></label>
         <label data-cat-a>Categoria <select name="cat">${opcoesCatDesp(catPadrao(/invest/i))}</select></label></div>
       <div class="acoes"><span class="espaco"></span><button class="btn btn-primario">Salvar</button></div></form>`, (el, fechar) => {
     const f = el.querySelector('form');

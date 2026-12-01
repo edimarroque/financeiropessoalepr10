@@ -284,6 +284,7 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .item:focus-visib
 .valor { font-weight: 750; white-space: nowrap; }
 .pill { display: inline-block; font-size: .68rem; padding: 1px 8px; border-radius: 99px; background: var(--acento-claro); color: var(--acento); font-weight: 700; vertical-align: 1px; }
 .pill-cinza { background: var(--fundo-2); color: var(--suave); }
+.pill-verde { background: #dcfce7; color: #166534; }
 .pill-amarela { background: #fdf1d8; color: #8a5a00; }
 .sit { font-size: .7rem; border-radius: 99px; padding: 2px 9px; border: 1px solid transparent; font-weight: 700; background: none; font-family: inherit; }
 button.sit { cursor: pointer; }
@@ -669,3 +670,7 @@ main#tela { min-width: 0; }
 .dica-ir { color: var(--suave); font-size: .78rem; white-space: nowrap; }
 .proj-campos { max-width: 480px; }
 .tabela-calculo tfoot td { border-top: 2px solid var(--borda); }
+
+/* v1.6.10: seção De terceiros em Investimentos */
+.bloco-terceiros { border-left: 4px solid #f59e0b; }
+.texto-confirmar .tabela-rolagem { margin-top: .6rem; }

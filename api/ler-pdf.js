@@ -39,6 +39,13 @@ const PROMPT_EXTRATO =
   'Informe periodoInicio, periodoFim, saldoInicial (saldo antes da primeira movimentação) e saldoFinal (saldo depois da última) quando aparecerem. portador = null. ' +
   REGRAS_COMUNS;
 
+// v1.6.10: prints/fotos de tela do app ou site do banco (um ou vários, podem se sobrepor)
+const TEXTO_PRINTS =
+  ' ATENÇÃO: as imagens são PRINTS ou FOTOS da tela do aplicativo/site do banco, não o PDF oficial. Podem estar recortadas e uma pode repetir ' +
+  'parte da outra (rolagem): liste cada lançamento UMA vez só. Ignore lançamentos cortados pela metade, botões, menus e anúncios. ' +
+  'Se a tela não mostrar o ano, use o ano mais provável (o atual ou, para meses depois do atual, o anterior). ' +
+  'Informe saldoInicial/saldoFinal/totalFatura/vencimento SÓ se aparecerem escritos na imagem; senão null.';
+
 const nul = (type) => ({ type, nullable: true });
 const SCHEMA = {
   type: 'OBJECT',
@@ -137,14 +144,14 @@ export default async function handler(req, res) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return res.status(500).json({ erro: 'Leitura por IA ainda não configurada: falta a variável GEMINI_API_KEY na Vercel.' });
 
-    const { tipo, arquivos, bloco } = req.body || {};
+    const { tipo, arquivos, bloco, prints } = req.body || {};
     if (tipo !== 'cartao' && tipo !== 'extrato') return res.status(400).json({ erro: 'Tipo inválido.' });
     if (!Array.isArray(arquivos) || !arquivos.length || arquivos.length > 30 ||
         arquivos.some((a) => !TIPOS_ACEITOS.has(a?.mimeType) || typeof a?.data !== 'string' || !a.data)) {
       return res.status(400).json({ erro: 'Arquivo inválido.' });
     }
 
-    const prompt = (tipo === 'cartao' ? PROMPT_CARTAO : PROMPT_EXTRATO) + textoBloco(bloco);
+    const prompt = (tipo === 'cartao' ? PROMPT_CARTAO : PROMPT_EXTRATO) + textoBloco(bloco) + (prints ? TEXTO_PRINTS : '');
     const { json, modelo } = await chamarGemini(prompt, arquivos, apiKey);
     return res.status(200).json({ ...json, modelo });
   } catch (e) {

@@ -74,8 +74,11 @@ export function contextoIA(d, { meses = 6, lancamentosDias = 0, cotacao = 5.5 } 
   if (metas.length) L.push(`\n# Metas\n${metas.join('\n')}`);
   const div = (d.dividas || []).filter((x) => x.ativo).map((x) => `${x.direcao === 'devo' ? 'DEVO' : 'ME DEVEM'} ${x.nome}: saldo ${v(x.saldo)}${x.taxa_mensal ? `, juros ${x.taxa_mensal}% a.m.` : ''}${x.parcela_valor ? `, parcela ${v(x.parcela_valor)}` : ''}`);
   if (div.length) L.push(`\n# Dívidas e empréstimos\n${div.join('\n')}`);
-  const inv = (d.investimentos || []).filter((x) => x.ativo).map((x) => `${x.nome} (${x.classe}${x.subtipo ? ' ' + x.subtipo : ''}): aplicado ${v(x.valor_aplicado)}, atual ${v(x.valor_atual)}${x.moeda === 'USD' ? ' US$' : ''}`);
+  const inv = (d.investimentos || []).filter((x) => x.ativo && !x.terceiro).map((x) => `${x.nome} (${x.classe}${x.subtipo ? ' ' + x.subtipo : ''}): aplicado ${v(x.valor_aplicado)}, atual ${v(x.valor_atual)}${x.moeda === 'USD' ? ' US$' : ''}`);
   if (inv.length) L.push(`\n# Investimentos\n${inv.join('\n')}`);
+  // v1.6.10: dinheiro de outras pessoas guardado com o usuário — NÃO é patrimônio dele
+  const ter = (d.investimentos || []).filter((x) => x.ativo && x.terceiro).map((x) => `${x.nome} (de ${x.terceiro_de || 'outra pessoa'}): aplicado ${v(x.valor_aplicado)}`);
+  if (ter.length) L.push(`\n# Guardado para terceiros (NÃO é do usuário; fora do patrimônio)\n${ter.join('\n')}`);
 
   // lista de lançamentos recentes (chat)
   if (lancamentosDias > 0) {

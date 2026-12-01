@@ -1,9 +1,9 @@
 // Tela: Lançamentos do mês (equivale à aba Movimentações)
 import * as db from '../db.js';
 import { S, recarregarLancamentos, contaPorId, cartaoPorId, categoriaPorId, nomeCategoria } from '../state.js';
-import { fmtData, arred, hoje } from '../calc.js';
+import { fmtData, arred, hoje, aConfirmar } from '../calc.js';
 import { periodoHTML, ligarPeriodo, noPeriodo, rotuloPeriodo } from '../components/periodo.js';
-import { esc, brl, toast } from '../ui.js';
+import { esc, brl, toast, confirmar } from '../ui.js';
 import { abrirFormLancamento } from './form-lancamento.js';
 
 const filtros = { tipo: '', categoria: '', origem: '', situacao: '', texto: '', tag: '', lote: '', de: '', ate: '' };
@@ -50,7 +50,7 @@ function passaFiltro(l) {
     if (q === 'conta' && l.conta_id !== id && l.conta_destino_id !== id) return false;
     if (q === 'cartao' && l.cartao_id !== id) return false;
   }
-  if (filtros.situacao && l.situacao !== filtros.situacao) return false;
+  if (filtros.situacao === 'a_confirmar' ? !aConfirmar(l) : filtros.situacao && l.situacao !== filtros.situacao) return false;
   if (filtros.texto) {
     const t = filtros.texto.toLowerCase();
     const alvo = `${l.descricao} ${l.descricao_original || ''} ${nomeCategoria(l.categoria_id)} ${l.valor} ${(l.tags || []).map((t) => '#' + t).join(' ')}`.toLowerCase();
@@ -109,7 +109,7 @@ export function render(el) {
         <label class="filtro-data">Até <input type="date" data-f="ate" value="${esc(filtros.ate)}" ${filtros.de ? `min="${esc(filtros.de)}"` : ''}></label>
         <select data-f="origem"><option value="">Todas as contas e cartões</option>${optOrig}</select>
         <select data-f="situacao"><option value="">Qualquer situação</option>
-          ${[['pago', 'Pago'], ['recebido', 'Recebido'], ['pendente', 'Pendente']].map(([v, r]) => `<option value="${v}" ${filtros.situacao === v ? 'selected' : ''}>${r}</option>`).join('')}
+          ${[['pago', 'Pago'], ['recebido', 'Recebido'], ['pendente', 'Pendente'], ['a_confirmar', '⏳ A confirmar (à mão/Telegram)']].map(([v, r]) => `<option value="${v}" ${filtros.situacao === v ? 'selected' : ''}>${r}</option>`).join('')}
         </select>
         ${todasTags.length ? `<select data-f="tag"><option value="">Todas as tags</option>${todasTags.map((t) => `<option value="${esc(t)}" ${filtros.tag === t ? 'selected' : ''}>#${esc(t)}</option>`).join('')}</select>` : ''}
         <button class="btn" data-limpar>Limpar filtros</button>
@@ -145,7 +145,7 @@ export function render(el) {
           <div class="item" data-id="${l.id}" tabindex="0" role="button">
             <div class="item-icone">${esc(icone)}</div>
             <div class="item-meio">
-              <div class="item-titulo">${esc(titulo)} ${l.parcela_total ? `<span class="pill">${l.parcela_num}/${l.parcela_total}</span>` : ''}${l.recorrente_id ? ' <span class="pill" title="Recorrente">🔁</span>' : ''}${(l.tags || []).map((t) => ` <span class="tag">#${esc(t)}</span>`).join('')}${l.comprovante ? ' <span title="Tem comprovante">📎</span>' : ''}${l.dedutivel ? ' <span class="pill" title="Dedutível no IR">IR</span>' : ''}${l.moeda === 'USD' ? ` <span class="moeda-tag">US$ ${String(l.valor_moeda).replace('.', ',')}</span>` : ''}</div>
+              <div class="item-titulo">${esc(titulo)} ${l.parcela_total ? `<span class="pill">${l.parcela_num}/${l.parcela_total}</span>` : ''}${l.recorrente_id ? ' <span class="pill" title="Recorrente">🔁</span>' : ''}${(l.tags || []).map((t) => ` <span class="tag">#${esc(t)}</span>`).join('')}${l.comprovante ? ' <span title="Tem comprovante">📎</span>' : ''}${l.dedutivel ? ' <span class="pill" title="Dedutível no IR">IR</span>' : ''}${l.moeda === 'USD' ? ` <span class="moeda-tag">US$ ${String(l.valor_moeda).replace('.', ',')}</span>` : ''}${aConfirmar(l) ? ` <button class="pill pill-amarela" data-confirmar="${l.id}" title="Lançado à mão/Telegram: confirma sozinho quando aparecer no extrato/fatura. Toque para confirmar agora.">⏳ a confirmar</button>` : ''}</div>
               <div class="item-sub">${esc(cat ? cat.nome : rotuloTipo(l))} · ${esc(origemTexto(l))}${l.data_pagamento !== l.data_movimento ? ` · paga em ${fmtData(l.data_pagamento)}` : ''}</div>
             </div>
             <div class="item-fim">
@@ -177,8 +177,15 @@ export function render(el) {
 
   el.querySelectorAll('.item').forEach((it) => {
     const abrir = () => abrirFormLancamento(S.lancs.find((l) => l.id === it.dataset.id), rerender);
-    it.onclick = (e) => { if (!e.target.closest('[data-sit]')) abrir(); };
+    it.onclick = (e) => { if (!e.target.closest('[data-sit]') && !e.target.closest('[data-confirmar]')) abrir(); };
     it.onkeydown = (e) => { if (e.key === 'Enter') abrir(); };
+  });
+  // v1.6.10: confirmar à mão um lançamento que não vai aparecer em extrato importado
+  el.querySelectorAll('[data-confirmar]').forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
+    const l = S.lancs.find((x) => x.id === b.dataset.confirmar);
+    if (!(await confirmar('Confirmar lançamento', `“${esc(l.descricao)}” (${brl(l.valor)}) já está certo no banco? Ele deixa de ficar “a confirmar” e as próximas importações não vão tentar juntá-lo.`, [{ valor: 'sim', rotulo: 'Confirmar', classe: 'btn-primario' }]))) return;
+    try { await db.atualizar('lancamentos', l.id, { chave_dedup: `conf:${l.id}` }); l.chave_dedup = `conf:${l.id}`; rerender(); } catch (err) { toast(err.message, 'erro'); }
   });
   el.querySelectorAll('[data-sit]').forEach((b) => b.onclick = async (e) => {
     e.stopPropagation();

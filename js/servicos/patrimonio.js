@@ -5,6 +5,9 @@ import { saldoConta, hoje, mesDe, montar, partes, arred, somarMesRef } from '../
 import { emReais } from './cotacao.js';
 import { automatico, valorAuto } from './indices.js';
 
+/** Investimento que é meu (os de terceiros calculam igual, mas ficam fora do patrimônio) */
+export const meuInv = (i) => !!i && !i.terceiro;
+
 export const saldoContaBRL = (c, ate = hoje()) => emReais(saldoConta(c, S.lancs, ate), c.moeda);
 
 /** Valor de um investimento numa data (pelo histórico; sem histórico, o valor atual se já existia) */
@@ -18,10 +21,32 @@ export function valorInvEm(inv, ate = hoje()) {
 
 export function composicao(ate = hoje()) {
   const contas = arred(S.contas.filter((c) => c.ativo).reduce((s, c) => s + saldoContaBRL(c, ate), 0));
-  const investimentos = arred(S.investimentos.filter((i) => i.ativo).reduce((s, i) => s + emReais(ate === hoje() && !automatico(i) ? i.valor_atual : valorInvEm(i, ate), i.moeda), 0));
+  const investimentos = arred(S.investimentos.filter((i) => i.ativo && meuInv(i)).reduce((s, i) => s + emReais(ate === hoje() && !automatico(i) ? i.valor_atual : valorInvEm(i, ate), i.moeda), 0));
   const aReceber = arred(S.dividas.filter((d) => d.ativo && d.direcao === 'me_devem').reduce((s, d) => s + Number(d.saldo), 0));
   const dividas = arred(S.dividas.filter((d) => d.ativo && d.direcao === 'devo').reduce((s, d) => s + Number(d.saldo), 0));
   return { contas, investimentos, aReceber, dividas, total: arred(contas + investimentos + aReceber - dividas) };
+}
+
+/**
+ * Meses já gravados do histórico que mudam quando um investimento passa a ser (ou deixa de ser) de terceiros.
+ * Só tira/soma o valor daquele investimento no fim de cada mês — o resto do mês gravado fica como está.
+ */
+export function ajusteTerceiro(inv, virouTerceiro) {
+  const atual = mesDe(hoje()), sinal = virouTerceiro ? -1 : 1;
+  return S.patrimonio.filter((p) => p.mes < atual).map((p) => {
+    const { y, m } = partes(p.mes + '-01');
+    const v = arred(emReais(valorInvEm(inv, montar(y, m, 31)), inv.moeda));
+    if (!v) return null;
+    const inv2 = arred(Number(p.investimentos) + sinal * v), tot2 = arred(Number(p.total) + sinal * v);
+    return { mes: p.mes, antesInv: Number(p.investimentos), depoisInv: inv2, antesTotal: Number(p.total), depoisTotal: tot2, linha: { ...p, investimentos: inv2, total: tot2 } };
+  }).filter(Boolean);
+}
+
+export async function gravarAjusteTerceiro(lista) {
+  if (!lista.length) return;
+  const linhas = lista.map(({ linha: l }) => ({ mes: l.mes, contas: l.contas, investimentos: l.investimentos, a_receber: l.a_receber, dividas: l.dividas, total: l.total, updated_at: new Date().toISOString() }));
+  const salvos = await db.salvarVarios('patrimonio_mensal', linhas, 'user_id,mes');
+  for (const s of salvos) { const i = S.patrimonio.findIndex((p) => p.mes === s.mes); if (i >= 0) S.patrimonio[i] = s; }
 }
 
 /** Grava a foto do patrimônio do mês atual e completa meses anteriores que tenham lançamentos (até 12) */

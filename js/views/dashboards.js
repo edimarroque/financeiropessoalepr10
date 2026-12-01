@@ -249,7 +249,7 @@ function impostoRenda(el) {
       <section class="cartao-bloco"><h2>Bens e direitos (saldos)</h2>
         <table class="tabela"><thead><tr><th>Conta</th><th class="num">31/12/${ano - 1}</th><th class="num">31/12/${ano}</th></tr></thead><tbody>
         ${contas.map(({ c, v31, vAnt }) => `<tr><td>${esc(c.nome)}${c.moeda === 'USD' ? ' (US$)' : ''}</td><td class="num">${vAnt.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td><td class="num">${v31.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td></tr>`).join('')}
-        ${S.investimentos.map((i) => `<tr><td>${esc(i.nome)} <small>${esc(i.instituicao)}</small></td><td class="num">—</td><td class="num">${Number(i.valor_aplicado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <small>aplicado</small></td></tr>`).join('')}
+        ${S.investimentos.filter((i) => !i.terceiro).map((i) => `<tr><td>${esc(i.nome)} <small>${esc(i.instituicao)}</small></td><td class="num">—</td><td class="num">${Number(i.valor_aplicado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <small>aplicado</small></td></tr>`).join('')}
         </tbody></table>
         ${S.dividas.length ? `<h3>Dívidas e ônus</h3><table class="tabela"><tbody>${S.dividas.filter((d) => d.direcao === 'devo').map((d) => `<tr><td>${esc(d.nome)}</td><td class="num">${brl(d.saldo)}</td></tr>`).join('')}</tbody></table>` : ''}
         <p class="dica">Na declaração, investimentos entram pelo valor de custo (aplicado), não pelo valor de mercado.</p></section>

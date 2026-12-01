@@ -1,6 +1,19 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.10', data: '2026-12-01', titulo: 'Cofrinho de terceiros, prints e lançamentos “a confirmar”',
+    novidades: [
+      '🤝 Cofrinho de terceiros: no ✎ do cofrinho ou investimento, marque “Dinheiro de outra pessoa (não entra no meu patrimônio)” e diga de quem é. Ele calcula igual aos outros (CDI, IR, limite, épocas, dia a dia, 🔄 saldo real, ± Lançados) e aparece numa seção própria “🤝 De terceiros”, com o total dela.',
+      '🤝 O dinheiro de terceiros fica fora do Valor atual, Aplicado e Rendimento do topo de Investimentos e do patrimônio líquido (Visão geral, histórico mensal, IR e IA). No aporte/resgate dele, “Registrar também na conta” vem desmarcado — não é despesa nem receita sua.',
+      '📸 Importar prints ou fotos do extrato/fatura pelo app (PNG/JPG, um ou vários de uma vez): a IA lê e mostra a mesma prévia de sempre — o que já existe fica como “já importado/parecido” e só entra o que falta. Prints que se repetem (rolagem) entram uma vez só. A conferência por saldo só acontece se o saldo aparecer no print. Os prints vão para o Drive junto com os outros arquivos.',
+      '⏳ Lançamentos feitos à mão ou pelo Telegram numa conta/cartão ficam “a confirmar” até aparecerem no extrato/fatura. Ao importar, o app junta os dois (até 5 dias de diferença na data): fica a sua descrição e categoria, com a data do banco — sem duplicar. O que não apareceu no arquivo é listado na prévia. Em Lançamentos há o filtro “A confirmar” e o selo ⏳ (toque para confirmar à mão).',
+      '📒 Data de corte da planilha migrada (30/09/2026): linhas de extrato/fatura até essa data são comparadas com a planilha (até 3 dias de diferença). O que já está nela vem marcado “na planilha”; o que não achei vem desmarcado como “antes do corte”, para você marcar só o que faltar.',
+    ],
+    correcoes: [
+      'Nenhum dado já gravado foi alterado: a tabela de investimentos só ganhou 2 campos (terceiro e de quem). Se você marcar um cofrinho que já existe como de terceiros, o app mostra antes/depois dos meses já gravados do histórico do patrimônio e só ajusta com a sua confirmação.',
+    ],
+  },
+  {
     versao: '1.6.9.3', data: '2026-11-30', titulo: 'Cofrinho: resgate pelo valor líquido',
     novidades: [
       '📅 Mês a mês do 🧮 em valores líquidos quando a instituição mostra o saldo líquido — fica igual ao extrato (ex.: “Rendimentos” do Mercado Pago).',
@@ -263,7 +276,6 @@ export const VERSOES = [
 
 export const PROXIMAS = [
   '⏭️ v1.6.9 (continuação): atualizar caixinha pelo Telegram ou print (Gemini, com prévia), Tesouro Direto e dólar PTAX da Nomad; página Investimentos separada com filtros, rendimento × CDI e “Onde está meu dinheiro”; rendimentos como receita; reconhecer PIC e aplicações nos extratos; Rico/XP pela B3, fundos/previdência por PDF e conferência de caixa mensal.',
-  '⏭️ v1.6.10: data de corte da planilha migrada (até 30/09/2026), importar print/foto de extrato ou fatura pelo app e lançamentos manuais/Telegram “a confirmar” até aparecerem no extrato.',
   '⏭️ v1.6.11: checklist semanal de importações por conta/cartão/investimento, Drive sem cópias “(2)” e tela Histórico de importações.',
   '⏭️ v1.6.12: alerta de cheque especial no Telegram, atualização ao vivo, botão “É necessário para mim” e painel “Onde estou perdendo dinheiro”.',
   '💡 Continue anotando ideias no campo “Sugestões de melhorias” acima — cada item vira uma versão nova.',

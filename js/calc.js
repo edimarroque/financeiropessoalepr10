@@ -470,3 +470,14 @@ export function projecaoSaldo({ saldoHoje, lancs, recorrentes = [], cartoes = []
   }
   return linhas;
 }
+
+// =====================================================================
+// v1.6.10: lançado à mão/Telegram fica "a confirmar" até aparecer no extrato/fatura
+// =====================================================================
+/** Lançamento feito à mão ou pelo Telegram, numa conta/cartão, que ainda não foi casado com o extrato/fatura */
+export function aConfirmar(l) {
+  return !!l && l.data_movimento > CORTE_PLANILHA && (l.origem === 'manual' || l.origem === 'telegram') && !l.chave_dedup && !l.lote_id &&
+    (l.tipo === 'entrada' || l.tipo === 'saida') && !!(l.conta_id || l.cartao_id);
+}
+/** Fim do período que veio da planilha migrada: arquivo com data até aqui é comparado com a planilha, não duplicado */
+export const CORTE_PLANILHA = '2026-09-30';

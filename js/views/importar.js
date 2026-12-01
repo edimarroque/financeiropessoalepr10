@@ -2,11 +2,11 @@
 import * as db from '../db.js';
 import { S, recarregarLancamentos, recarregarLotes, recarregarCadastros, cartaoPorId, contaPorId } from '../state.js';
 import { prefs, salvarPrefs } from '../prefs.js';
-import { hoje, fmtData, somarMeses, somarDias, faturaDoPagamento, faturasParaPagamento, saldoConta, fatura, vencimentosDoCartao, vencimentoAtual, fechamentoDoVencimento, arred } from '../calc.js';
+import { hoje, fmtData, somarMeses, somarDias, faturaDoPagamento, faturasParaPagamento, saldoConta, fatura, vencimentosDoCartao, vencimentoAtual, fechamentoDoVencimento, arred, aConfirmar, CORTE_PLANILHA, diasEntre } from '../calc.js';
 import { esc, brl, toast, confirmar, comCarregando } from '../ui.js';
 import { sugerir } from '../categorizar.js';
 import { chamarApi, paraBase64 } from '../servicos/api.js';
-import { lerCSV, lerOFX, textoDoPDF, itensDaFatura, lerPdfComIA, decodificar, normDesc, chavesDesc, mesmaDescricao } from '../import/parsers.js';
+import { lerCSV, lerOFX, textoDoPDF, itensDaFatura, lerPdfComIA, lerImagensComIA, decodificar, normDesc, chavesDesc, mesmaDescricao } from '../import/parsers.js';
 
 // estado da importação em andamento
 let imp = null;
@@ -14,7 +14,7 @@ let imp = null;
 let origemArquivo = null, arquivoAtual = null;
 let caixa = null; // itens da Caixa de entrada (carregados sob demanda)
 
-const ORIGEM_ROT = { fatura_pdf: '📄 Fatura PDF', extrato_pdf: '📄 Extrato PDF', ofx: '🏦 Extrato OFX', csv: '📑 CSV', planilha: '📊 Planilha/CSV do app' };
+const ORIGEM_ROT = { fatura_pdf: '📄 Fatura PDF', extrato_pdf: '📄 Extrato PDF', print: '📸 Print/foto', ofx: '🏦 Extrato OFX', csv: '📑 CSV', planilha: '📊 Planilha/CSV do app' };
 
 export function render(el) {
   if (imp && imp.etapa === 'previa') return renderPrevia(el);
@@ -31,10 +31,10 @@ function renderInicio(el) {
     <section class="cartao-bloco" data-caixa>${caixaHTML()}</section>
     <section class="cartao-bloco">
       <h2>1. Escolha o arquivo</h2>
-      <p class="dica">PDF da fatura do cartão ou do extrato da conta, extrato OFX ou CSV. Nada é gravado antes de você conferir a prévia.</p>
+      <p class="dica">PDF da fatura do cartão ou do extrato da conta, extrato OFX ou CSV — ou 📸 prints/fotos da tela do banco (PNG/JPG, um ou vários de uma vez, lidos pela IA). Nada é gravado antes de você conferir a prévia.</p>
       <label class="arquivo">
-        <input type="file" accept=".pdf,.ofx,.csv,.txt,application/pdf,text/csv" data-arquivo>
-        <span>📎 Selecionar arquivo</span>
+        <input type="file" multiple accept=".pdf,.ofx,.csv,.txt,.png,.jpg,.jpeg,.webp,application/pdf,text/csv,image/png,image/jpeg,image/webp" data-arquivo>
+        <span>📎 Selecionar arquivo ou prints</span>
       </label>
       <p class="dica" data-nome></p>
     </section>
@@ -60,6 +60,7 @@ function renderInicio(el) {
         </div>
         <label class="check" data-bloco="fatura"><input type="checkbox" name="futuras" checked> Criar as parcelas futuras das compras parceladas (ex.: 6/10 cria 7/10 até 10/10)</label>
         <label class="check" data-bloco="fatura"><input type="checkbox" name="paga"> Esta fatura já foi paga</label>
+        <p class="dica" data-bloco="print" hidden>📸 Os prints vão para a IA (Gemini). O que já existe no app aparece como “já importado/parecido” e só entra o que falta. A conferência por saldo só acontece se o saldo aparecer no print.</p>
         <p class="dica" data-bloco="app">Arquivo no formato do app (exportação ou migração da planilha): cada linha já traz conta, cartão e categoria.</p>
         <p class="dica" data-progresso hidden></p>
         <div class="acoes"><span class="espaco"></span><button class="btn btn-primario" data-ler>Ler arquivo e ver prévia</button></div>
@@ -82,7 +83,7 @@ function renderInicio(el) {
   const dest = el.querySelector('[data-destino]');
   const selDest = el.querySelector('[name=destino]');
   const selVenc = el.querySelector('[name=venc]');
-  let arquivo = null, ext = '';
+  let arquivo = null, ext = '', imagens = [];
 
   function opcoesVenc() {
     const [q, id] = selDest.value.split(':');
@@ -104,19 +105,25 @@ function renderInicio(el) {
     el.querySelector('[data-bloco=tipo-dest]').hidden = app;
     el.querySelector('[data-bloco=app]').hidden = !app;
     el.querySelector('[data-bloco=senha]').hidden = ext !== 'pdf';
+    el.querySelector('[data-bloco=print]').hidden = ext !== 'img';
     el.querySelector('[data-bloco=leitor]').hidden = ext !== 'pdf';
   }
 
-  async function escolher(f, origem = null) {
-    arquivo = f; arquivoAtual = f; origemArquivo = origem;
+  const ehImagem = (x) => /^image\//.test(x.type || '') || /\.(png|jpe?g|webp|heic)$/i.test(x.name || '');
+  async function escolher(f, origem = null, varios = null) {
+    const lista = varios && varios.length ? [...varios] : f ? [f] : [];
+    const imgs = lista.filter(ehImagem);
+    if (lista.length > 1 && imgs.length !== lista.length) { toast('Vários arquivos de uma vez só para prints (imagens). Escolha um PDF/OFX/CSV por vez.', 'erro'); return; }
+    imagens = imgs;
+    arquivo = lista[0] || null; arquivoAtual = arquivo; origemArquivo = origem;
     if (!arquivo) return;
     const nome = arquivo.name.toLowerCase();
-    ext = nome.endsWith('.pdf') ? 'pdf' : nome.endsWith('.ofx') ? 'ofx' : 'csv';
+    ext = imgs.length ? 'img' : nome.endsWith('.pdf') ? 'pdf' : nome.endsWith('.ofx') ? 'ofx' : 'csv';
     if (ext === 'csv') {
       const t = decodificar(await arquivo.arrayBuffer());
       if (/data da movimenta/i.test(t.split(/\r?\n/)[0] || '')) ext = 'csv-app';
     }
-    el.querySelector('[data-nome]').textContent = `Arquivo: ${arquivo.name} (${(arquivo.size / 1024).toFixed(0)} KB)`;
+    el.querySelector('[data-nome]').textContent = imgs.length > 1 ? `📸 ${imgs.length} prints: ${imgs.map((x) => x.name).join(', ')}` : `${imgs.length ? '📸 Print' : 'Arquivo'}: ${arquivo.name} (${(arquivo.size / 1024).toFixed(0)} KB)`;
     // sugere destino pelo tipo do arquivo
     if (ext === 'ofx') { const o = selDest.querySelector('option[value^="conta:"]'); if (o) selDest.value = o.value; }
     if (ext === 'pdf') { const o = selDest.querySelector('option[value^="cartao:"]'); if (o) selDest.value = o.value; }
@@ -124,7 +131,7 @@ function renderInicio(el) {
     opcoesVenc(); visibilidade();
     if (origem) dest.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  arq.onchange = () => escolher(arq.files[0], null);
+  arq.onchange = () => escolher(arq.files[0], null, arq.files);
   ligarCaixa(el, escolher);
   selDest.onchange = () => { opcoesVenc(); visibilidade(); };
   selVenc.onchange = atualizarPaga;
@@ -133,18 +140,32 @@ function renderInicio(el) {
     if (!arquivo) return toast('Escolha um arquivo.', 'erro');
     const [q, id] = selDest.value.split(':');
     const cfg = {
-      arquivo: arquivo.name, ext, destTipo: ext === 'csv-app' ? 'app' : q, destId: id,
+      arquivo: ext === 'img' && imagens.length > 1 ? `${imagens.length} prints` : arquivo.name, ext, imagens: ext === 'img' ? imagens : null, destTipo: ext === 'csv-app' ? 'app' : q, destId: id,
       venc: selVenc.value, futuras: el.querySelector('[name=futuras]').checked, paga: el.querySelector('[name=paga]').checked,
-      ia: ext === 'pdf' && el.querySelector('[name=leitor]').value === 'ia',
+      ia: ext === 'img' || (ext === 'pdf' && el.querySelector('[name=leitor]').value === 'ia'),
       origemArquivo, arquivoObj: arquivoAtual,
     };
     if (cfg.destTipo !== 'app' && !id) return toast('Escolha o destino.', 'erro');
     const botaoLer = e.currentTarget;
     await comCarregando(botaoLer, async () => {
-      const buf = await arquivo.arrayBuffer();
+      const buf = ext === 'img' ? null : await arquivo.arrayBuffer();
       let lido;
       const senha = el.querySelector('[name=senha]').value;
-      if (ext === 'pdf' && cfg.ia) {
+      if (ext === 'img') {
+        const sessao = await db.sessaoAtual();
+        if (!sessao) throw new Error('Sua sessão expirou. Entre de novo.');
+        const aviso = el.querySelector('[data-progresso]');
+        try {
+          lido = await lerImagensComIA(imagens, {
+            tipo: q === 'cartao' ? 'cartao' : 'extrato', token: sessao.access_token,
+            aoProgredir: (k, n) => { if (aviso) { aviso.hidden = false; aviso.textContent = n > 1 ? `🤖 Lendo os prints: parte ${k} de ${n}…` : '🤖 Lendo os prints…'; } },
+          });
+        } finally { if (aviso) aviso.hidden = true; }
+        lido.alertas = [];
+        if (q === 'cartao' && lido.vencimentoLido && lido.vencimentoLido !== cfg.venc) {
+          lido.alertas.push(`O print diz que o vencimento é ${fmtData(lido.vencimentoLido)}, mas você escolheu ${fmtData(cfg.venc)}. Se estiver errado, volte e troque o vencimento.`);
+        }
+      } else if (ext === 'pdf' && cfg.ia) {
         const sessao = await db.sessaoAtual();
         if (!sessao) throw new Error('Sua sessão expirou. Entre de novo.');
         const aviso = el.querySelector('[data-progresso]');
@@ -355,8 +376,23 @@ function preparar() {
       L.jaImportado = !!forte;
       L.parecido = !!achado && !forte;
       if (achado) { usados.add(achado.id); L.existente = orig(achado); L.parecidoCom = achado.origem || (achado.lote_id ? 'importacao' : 'manual'); }
+      if (cfg.destTipo !== 'app' && !e.separado && (L.tipo === 'entrada' || L.tipo === 'saida')) {
+        const mesmoLugar = (x) => (cfg.destTipo === 'conta' ? x.conta_id === cfg.destId && !x.cartao_id : x.cartao_id === cfg.destId);
+        const perto = (x, dias) => !usados.has(x.id) && mesmoLugar(x) && x.tipo === L.tipo && centavos(x.valor) === centavos(L.valor) && Math.abs(diasEntre(x.data_movimento, L.data_movimento) - 1) <= dias;
+        // v1.6.10: o lançado à mão/Telegram "a confirmar" (até 5 dias de diferença) é o mesmo do banco: junta em vez de duplicar
+        const manual = achado && aConfirmar(achado) ? achado : !achado ? S.lancs.find((x) => aConfirmar(x) && perto(x, 5)) : null;
+        if (manual) {
+          usados.add(manual.id);
+          Object.assign(L, { juntar: manual, jaImportado: false, parecido: false, existente: manual.descricao });
+        } else if (L.data_pagamento <= CORTE_PLANILHA && !L.jaImportado) {
+          // v1.6.10: período da planilha migrada — compara com ela (até 3 dias de diferença) em vez de duplicar
+          const pl = L.parecido && achado?.origem === 'planilha' ? achado : !achado ? S.lancs.find((x) => x.origem === 'planilha' && perto(x, 3)) : null;
+          if (pl) { usados.add(pl.id); Object.assign(L, { naPlanilha: true, jaImportado: true, parecido: false, existente: orig(pl) }); }
+          else if (!L.parecido) L.antesCorte = true;
+        }
+      }
     }
-    const incluirPadrao = e.incluirPadrao !== undefined ? e.incluirPadrao : !(L.dup || L.jaImportado || L.parecido || L.erro);
+    const incluirPadrao = e.incluirPadrao !== undefined ? e.incluirPadrao : !(L.dup || L.jaImportado || L.parecido || L.erro || L.antesCorte);
     L.incluir = L.erro || L.dup ? false : (e.incluir !== undefined ? e.incluir : incluirPadrao);
     linhas.push(L);
 
@@ -376,6 +412,14 @@ function preparar() {
   }
   imp.linhas = linhas;
   imp.faltando = faltando;
+  // v1.6.10: lançados à mão/Telegram no período do arquivo que NÃO apareceram nele (continuam "a confirmar")
+  imp.semPar = [];
+  if (cfg.destTipo === 'conta' || cfg.destTipo === 'cartao') {
+    const datas = linhas.filter((l) => !l.futura).map((l) => l.data_movimento).sort();
+    const juntos = new Set(linhas.filter((l) => l.juntar).map((l) => l.juntar.id));
+    if (datas.length) imp.semPar = S.lancs.filter((x) => aConfirmar(x) && !juntos.has(x.id) && (cfg.destTipo === 'conta' ? x.conta_id === cfg.destId && !x.cartao_id : x.cartao_id === cfg.destId) &&
+      x.data_movimento >= datas[0] && x.data_movimento <= datas[datas.length - 1]);
+  }
 }
 
 /** Conta cadastrada onde o mesmo PIX aparece do outro lado (valor igual, sentido contrário, até 3 dias); null se não houver */
@@ -418,6 +462,9 @@ function renderPrevia(el) {
   const semCat = sel.filter((l) => (l.tipo === 'entrada' || l.tipo === 'saida') && !l.categoria_id).length;
   const dups = linhas.filter((l) => l.dup || l.jaImportado).length, parec = linhas.filter((l) => l.parecido).length, erros = linhas.filter((l) => l.erro).length;
   const futuras = sel.filter((l) => l.futura).length;
+  const juntas = sel.filter((l) => l.juntar).length, novasSel = sel.length - juntas;
+  const antes = principais.filter((l) => l.data_pagamento <= CORTE_PLANILHA && cfg.destTipo !== 'app');
+  const naPl = antes.filter((l) => l.naPlanilha).length, foraPl = antes.filter((l) => l.antesCorte).length;
   let sobrepoe = '';
   if (cfg.destTipo === 'conta' && principais.length) {
     const datas = principais.map((l) => l.data_movimento).sort();
@@ -470,9 +517,12 @@ function renderPrevia(el) {
       </div>
       ${conferencia}
       <ul class="lista-simples">
-        <li>📄 ${principais.length} no arquivo: <b>${principais.filter((l) => !l.dup && !l.jaImportado && !l.parecido && !l.erro).length} novo(s)</b>${dups ? ` · ${dups} já importado(s)` : ''}${parec ? ` · ${parec} parecido(s)` : ''}. A conferência usa a descrição original do banco.</li>
+        <li>📄 ${principais.length} no arquivo: <b>${principais.filter((l) => !l.dup && !l.jaImportado && !l.parecido && !l.erro && !l.juntar && !l.antesCorte).length} novo(s)</b>${dups ? ` · ${dups} já importado(s)` : ''}${parec ? ` · ${parec} parecido(s)` : ''}. A conferência usa a descrição original do banco.</li>
         ${dups ? `<li>🔁 ${dups} já importado(s) antes — vêm desmarcados (o app reconhece pela data, valor e nome original, mesmo escrito de outro jeito).</li>` : ''}
         ${parec ? `<li>⚠️ ${parec} parecido(s) com lançamento que já existe ${cfg.destTipo === 'conta' ? 'nesta conta' : cfg.destTipo === 'cartao' ? 'neste cartão' : 'no app'} (mesma data e valor) — desmarcados; marque se não for o mesmo.</li>` : ''}
+        ${linhas.some((l) => l.juntar) ? `<li>🔗 <b>${linhas.filter((l) => l.juntar).length}</b> lançado(s) à mão/Telegram “a confirmar” apareceram no arquivo — marcados para <b>juntar</b> (confirma o que você lançou, sem duplicar; fica a sua descrição e categoria e a data do banco).</li>` : ''}
+        ${imp.semPar.length ? `<li>⏳ ${imp.semPar.length} lançado(s) à mão/Telegram neste período <b>não apareceram</b> no arquivo e continuam “a confirmar”: ${imp.semPar.slice(0, 5).map((x) => `${esc(x.descricao)} (${fmtData(x.data_movimento)}, ${brl(x.valor)})`).join(' · ')}${imp.semPar.length > 5 ? '…' : ''}</li>` : ''}
+        ${antes.length ? `<li>📒 ${antes.length} linha(s) de antes de ${fmtData(CORTE_PLANILHA)} — esse período já veio da planilha migrada: <b>${naPl + antes.filter((l) => l.dup || (l.jaImportado && !l.naPlanilha)).length}</b> já estão no app${foraPl ? `, <b>${foraPl}</b> não achei na planilha (desmarcadas — marque só o que estiver faltando)` : ''}.</li>` : ''}
         ${sobrepoe ? `<li>📆 ${sobrepoe}</li>` : ''}
         ${erros ? `<li>❌ ${erros} com erro (veja abaixo) — ficam de fora.</li>` : ''}
         ${futuras ? `<li>📅 ${futuras} parcela(s) futura(s) serão criadas nas próximas faturas.</li>` : ''}
@@ -485,7 +535,7 @@ function renderPrevia(el) {
       <div class="acoes">
         <button class="btn" data-marcar="1">Marcar todos</button><button class="btn" data-marcar="0">Desmarcar todos</button>
         <span class="espaco"></span>
-        <button class="btn btn-primario" data-importar ${sel.length ? '' : 'disabled'}>Importar ${sel.length} lançamento(s)</button>
+        <button class="btn btn-primario" data-importar ${sel.length ? '' : 'disabled'}>${novasSel ? `Importar ${novasSel} lançamento(s)` : ''}${novasSel && juntas ? ' e ' : ''}${juntas ? `${novasSel ? 'confirmar' : 'Confirmar'} ${juntas}` : ''}${!sel.length ? 'Importar 0 lançamento(s)' : ''}</button>
       </div>
     </section>
 
@@ -496,8 +546,11 @@ function renderPrevia(el) {
           <div class="imp-data">${fmtData(l.data_movimento)}${l.data_pagamento !== l.data_movimento ? `<small>paga ${fmtData(l.data_pagamento)}</small>` : ''}</div>
           <div class="imp-desc">
             <div>${esc(l.descricao || '(sem descrição)')} ${l.parcela_total ? `<span class="pill">${l.parcela_num}/${l.parcela_total}</span>` : ''}
-              ${l.futura ? '<span class="pill">futura</span>' : ''}${l.dup || l.jaImportado ? '<span class="pill pill-cinza">já importado</span>' : ''}${l.parecido ? '<span class="pill pill-amarela">parecido</span>' : ''}</div>
-            ${l.jaImportado ? `<small>Já está no app como “${esc(l.existente)}” — marque só se for outro lançamento.</small>` : ''}
+              ${l.futura ? '<span class="pill">futura</span>' : ''}${l.dup || l.jaImportado ? '<span class="pill pill-cinza">já importado</span>' : ''}${l.parecido ? '<span class="pill pill-amarela">parecido</span>' : ''}${l.juntar ? '<span class="pill pill-verde">🔗 junta com o lançado à mão</span>' : ''}${l.naPlanilha ? '<span class="pill pill-cinza">na planilha</span>' : ''}${l.antesCorte ? '<span class="pill pill-amarela">antes do corte</span>' : ''}</div>
+            ${l.juntar ? `<small>Você lançou “${esc(l.juntar.descricao)}” em ${fmtData(l.juntar.data_movimento)} (${l.juntar.origem === 'telegram' ? 'Telegram' : 'à mão'}). Marcado = confirmar esse, sem duplicar. <button class="btn-link" data-separar>é outro lançamento</button></small>` : ''}
+            ${l.antesCorte ? `<small>Período da planilha migrada (até ${fmtData(CORTE_PLANILHA)}) e não achei igual nela — marque só se estiver faltando.</small>` : ''}
+            ${l.jaImportado && l.naPlanilha ? `<small>Já está no app, vindo da planilha, como “${esc(l.existente)}”.</small>` : ''}
+            ${l.jaImportado && !l.naPlanilha ? `<small>Já está no app como “${esc(l.existente)}” — marque só se for outro lançamento.</small>` : ''}
             ${l.parecido ? `<small>Mesma data e valor de “${esc(l.existente)}” — marque só se for outro lançamento.</small>` : ''}
             ${l.erro ? `<small class="neg">${esc(l.erro)}</small>` : ''}
             ${l.tipo === 'pagamento_fatura' && cfg.destTipo !== 'cartao' && l.cartao_id && !l.dup && !l.jaImportado ? statusPagamento(l) : ''}
@@ -533,6 +586,8 @@ function renderPrevia(el) {
       if (l.futura) { l.incluir = inc.checked; return rerender(); }
       edit(l).incluir = inc.checked; preparar(); rerender();
     };
+    const sp = row.querySelector('[data-separar]');
+    if (sp) sp.onclick = () => { const e = edit(l); e.separado = true; delete e.incluir; preparar(); rerender(); };
     const t = row.querySelector('[data-tipo]');
     if (t) t.onchange = () => { const e = edit(l); e.tipo = t.value; delete e.categoria_id; preparar(); rerender(); };
     const cc = row.querySelector('[data-cartao]');
@@ -597,9 +652,19 @@ function rotDestinoApp(l) {
 // =====================================================================
 async function gravar(botao, el) {
   const { cfg, linhas } = imp;
-  const sel = linhas.filter((l) => l.incluir && !l.dup && !l.erro);
-  if (!sel.length) return;
-  const origem = cfg.destTipo === 'app' ? 'planilha' : cfg.ext === 'pdf' ? (cfg.destTipo === 'conta' ? 'extrato_pdf' : 'fatura_pdf') : cfg.ext === 'ofx' ? 'ofx' : 'csv';
+  const todos = linhas.filter((l) => l.incluir && !l.dup && !l.erro);
+  if (!todos.length) return;
+  const juntas = todos.filter((l) => l.juntar), sel = todos.filter((l) => !l.juntar);
+  // v1.6.10: confirma os lançados à mão/Telegram que apareceram no arquivo (sem criar outro)
+  const confirmarJuntas = () => Promise.all(juntas.map((l) => db.atualizar('lancamentos', l.juntar.id, {
+    chave_dedup: l.chave, descricao_original: l.descricao, data_movimento: l.data_movimento, data_pagamento: l.data_pagamento, situacao: l.situacao })));
+  if (!sel.length) {
+    await comCarregando(botao, async () => { await confirmarJuntas(); await recarregarLancamentos(); });
+    toast(`${juntas.length} lançamento(s) confirmado(s) com o arquivo.`);
+    imp = null; origemArquivo = null; arquivoAtual = null; render(el);
+    return;
+  }
+  const origem = cfg.destTipo === 'app' ? 'planilha' : cfg.ext === 'img' ? 'print' : cfg.ext === 'pdf' ? (cfg.destTipo === 'conta' ? 'extrato_pdf' : 'fatura_pdf') : cfg.ext === 'ofx' ? 'ofx' : 'csv';
   const destinoTxt = cfg.destTipo === 'cartao' ? `${cartaoPorId(cfg.destId).nome} venc. ${fmtData(cfg.venc)}` : cfg.destTipo === 'conta' ? contaPorId(cfg.destId).nome : 'vários destinos';
   const total = arred(sel.reduce((s, l) => s - (cfg.destTipo === 'conta' ? sinalNaConta(l, cfg.destId) : (l.tipo === 'entrada' ? 1 : -1)) * Number(l.valor), 0));
   const grupos = new Map(); // agrupa a parcela lida com as futuras criadas
@@ -622,6 +687,7 @@ async function gravar(botao, el) {
     });
     try {
       await db.inserir('lancamentos', registros);
+      if (juntas.length) await confirmarJuntas();
       await quitarFaturas(registros);
       // fatura importada depois do pagamento (que veio do extrato sem achar a fatura): liga os dois agora
       const solto = cfg.destTipo === 'cartao' ? pagamentoSemFatura(cartaoPorId(cfg.destId), cfg.venc, imp.lido.totalDeclarado) : null;
@@ -643,7 +709,7 @@ async function gravar(botao, el) {
     }
     await Promise.all([recarregarLancamentos(), recarregarLotes()]);
   });
-  toast(`${sel.length} lançamento(s) importado(s).`);
+  toast(`${sel.length} lançamento(s) importado(s)${juntas.length ? ` e ${juntas.length} confirmado(s)` : ''}.`);
   const loteCriado = S.lotes[0];
   guardarOriginal(cfg, sel, loteCriado).catch((e) => toast('Importado, mas não consegui guardar o arquivo no Drive: ' + e.message, 'erro'));
   imp = null; origemArquivo = null; arquivoAtual = null;
@@ -717,7 +783,7 @@ async function guardarOriginal(cfg, sel, lote) {
   const tgItem = cfg.origemArquivo?.origem === 'telegram' ? cfg.origemArquivo : null;
   if (tgItem) await db.atualizar('caixa_entrada', tgItem.caixaId, { status: 'importado', lote_id: lote?.id || null }).catch(() => {});
   if (!driveOk() || cfg.destTipo === 'app' || !lote) return;
-  const ext = (cfg.arquivo.split('.').pop() || 'pdf').toLowerCase();
+  const ext = cfg.ext === 'img' ? 'jpg' : (cfg.arquivo.split('.').pop() || 'pdf').toLowerCase();
   const datas = sel.map((l) => l.data_pagamento).sort();
   let mes, tipo, nome;
   if (cfg.destTipo === 'cartao') {
@@ -730,7 +796,17 @@ async function guardarOriginal(cfg, sel, lote) {
   const descricao = `${sel.length} lançamento(s) · lote ${lote.id.slice(0, 8)}`;
   let r;
   if (cfg.origemArquivo?.origem === 'drive') r = await chamarApi('drive', { acao: 'arquivar', id: cfg.origemArquivo.id, mes, tipo, nome, descricao });
-  else {
+  else if (cfg.imagens && cfg.imagens.length) {
+    // prints: cada imagem com o próprio nome (…_print-1.png, …_print-2.png); o lote aponta para o primeiro
+    for (let k = 0; k < cfg.imagens.length; k++) {
+      const f = cfg.imagens[k];
+      if (f.size > 3 * 1024 * 1024) continue;
+      const ex = (f.name.split('.').pop() || 'jpg').toLowerCase();
+      const nomeK = nome.replace(/\.jpg$/, `_print-${k + 1}.${ex}`);
+      const rk = await chamarApi('drive', { acao: 'salvar', mes, tipo, nome: nomeK, mime: f.type || 'image/jpeg', base64: await paraBase64(f), descricao });
+      if (!r && rk?.id) r = rk;
+    }
+  } else {
     const f = cfg.arquivoObj;
     if (!f || f.size > 3 * 1024 * 1024) return;
     const base64 = await paraBase64(f);

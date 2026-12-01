@@ -328,7 +328,7 @@ async function paginasComoImagens(doc, de = 1, ate = doc.numPages) {
   return imagens;
 }
 
-async function chamarLeitura(tipo, arquivos, token, bloco) {
+async function chamarLeitura(tipo, arquivos, token, bloco, prints = false) {
   const tamanho = arquivos.reduce((s, a) => s + a.data.length, 0);
   if (tamanho > LIMITE_ENVIO) throw new Error('Arquivo grande demais para a leitura por IA (limite ~3 MB por parte). Use o leitor simples ou divida o PDF.');
   let ultimo = '';
@@ -338,7 +338,7 @@ async function chamarLeitura(tipo, arquivos, token, bloco) {
       r = await fetch('/api/ler-pdf', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ tipo, arquivos, ...(bloco ? { bloco } : {}) }),
+        body: JSON.stringify({ tipo, arquivos, ...(bloco ? { bloco } : {}), ...(prints ? { prints: true } : {}) }),
       });
     } catch (e) { ultimo = 'sem conexão com o servidor'; await new Promise((ok) => setTimeout(ok, 2500)); continue; }
     let j = {};
@@ -455,6 +455,78 @@ export async function lerPdfComIA(buf, { tipo, senha, token, aoProgredir } = {})
   const j = emendarPartes(respostas);
   const lido = converterRespostaIA(j, tipo);
   lido.emenda = j.emenda;
+  return lido;
+}
+
+// =====================================================================
+// v1.6.10: prints/fotos de extrato ou fatura (PNG/JPG/WebP, um ou vários)
+// =====================================================================
+const IMG_LADO = 2000, IMG_POR_ENVIO = 4;
+
+/** Reduz um print para JPEG (lado maior 2000 px) e devolve { mimeType, data(base64) } */
+function imagemParaEnvio(arquivo) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\//.test(arquivo.type || '') && !/\.(png|jpe?g|webp)$/i.test(arquivo.name || '')) return reject(new Error(`“${arquivo.name}” não é imagem.`));
+    const img = new Image(), url = URL.createObjectURL(arquivo);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, IMG_LADO / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      resolve({ mimeType: 'image/jpeg', data: cv.toDataURL('image/jpeg', 0.85).split(',')[1] });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`Não consegui abrir “${arquivo.name}” (formato HEIC? tire o print em PNG/JPG).`)); };
+    img.src = url;
+  });
+}
+
+/**
+ * Junta as respostas da IA de vários envios de prints. Um lançamento igual (data, valor e descrição)
+ * que aparece em envios diferentes é o mesmo, visto em dois prints sobrepostos: fica só um.
+ * Saldo inicial/final só valem quando houve um envio só (prints fora de ordem enganariam a conferência).
+ * Separado para os testes.
+ */
+export function juntarLeiturasPrints(respostas) {
+  const vistos = new Map(), lancamentos = [];
+  let repetidos = 0;
+  respostas.forEach((j, k) => {
+    for (const x of (j && Array.isArray(j.lancamentos) ? j.lancamentos : [])) {
+      const chave = `${x?.data}|${Math.round(Number(x?.valor) * 100)}|${normDesc(String(x?.descricao || ''))}`;
+      const de = vistos.get(chave);
+      if (de !== undefined && de !== k) { repetidos++; continue; }
+      vistos.set(chave, k);
+      lancamentos.push(x);
+    }
+  });
+  const prim = (c) => respostas.map((j) => j?.[c]).find((v) => v != null) ?? null;
+  const um = respostas.length === 1;
+  return { lancamentos, repetidos, vencimento: prim('vencimento'), totalFatura: um ? prim('totalFatura') : null,
+    periodoInicio: um ? prim('periodoInicio') : null, periodoFim: um ? prim('periodoFim') : null,
+    saldoInicial: um ? prim('saldoInicial') : null, saldoFinal: um ? prim('saldoFinal') : null };
+}
+
+/** Lê prints/fotos de extrato ou fatura com a IA (até 4 imagens por envio) */
+export async function lerImagensComIA(arquivos, { tipo, token, aoProgredir } = {}) {
+  if (!arquivos.length) throw new Error('Escolha pelo menos uma imagem.');
+  if (arquivos.length > 20) throw new Error('No máximo 20 prints de uma vez.');
+  const imgs = [];
+  for (const a of arquivos) imgs.push(await imagemParaEnvio(a));
+  const grupos = [];
+  for (let k = 0; k < imgs.length; k += IMG_POR_ENVIO) grupos.push(imgs.slice(k, k + IMG_POR_ENVIO));
+  const respostas = [];
+  for (let k = 0; k < grupos.length; k++) {
+    aoProgredir?.(k + 1, grupos.length);
+    try { respostas.push(await chamarLeitura(tipo, grupos[k], token, null, true)); } catch (e) {
+      throw new Error(grupos.length > 1 ? `Prints ${k * IMG_POR_ENVIO + 1}–${k * IMG_POR_ENVIO + grupos[k].length}: ${e.message} Nada foi gravado; tente de novo.` : e.message);
+    }
+  }
+  const j = juntarLeiturasPrints(respostas);
+  const lido = converterRespostaIA(j, tipo);
+  if (j.repetidos) lido.avisos.push(`${j.repetidos} lançamento(s) apareciam em mais de um print e entraram uma vez só.`);
+  lido.prints = arquivos.length;
   return lido;
 }
 

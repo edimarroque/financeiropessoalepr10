@@ -63,3 +63,14 @@ assert.equal(lido.vencimentoLido, '2026-12-10'); assert.equal(lido.totalDeclarad
 assert.equal(lido.linhas[0].parcela_num, 3); assert.equal(lido.linhas[0].parcela_total, 7); assert.equal(lido.linhas.length, 2);
 
 console.log('pdf-partes: ok');
+
+// v1.6.10: prints sobrepostos — o mesmo lançamento em dois envios entra uma vez; no mesmo envio, duas compras iguais ficam
+{
+  const { juntarLeiturasPrints } = await import('../js/import/parsers.js');
+  const a = { saldoFinal: 10, lancamentos: [{ data: '2026-11-01', descricao: 'CAFE', valor: -5 }, { data: '2026-11-01', descricao: 'CAFE', valor: -5 }, { data: '2026-11-02', descricao: 'PIX X', valor: 9 }] };
+  const b = { lancamentos: [{ data: '2026-11-02', descricao: 'PIX  X', valor: 9 }, { data: '2026-11-03', descricao: 'LOJA', valor: -7 }] };
+  const j = juntarLeiturasPrints([a, b]);
+  if (j.lancamentos.length !== 4 || j.repetidos !== 1 || j.saldoFinal !== null) throw new Error('juntarLeiturasPrints: ' + JSON.stringify(j));
+  if (juntarLeiturasPrints([a]).saldoFinal !== 10) throw new Error('saldo de um envio só');
+  console.log('prints: ok');
+}

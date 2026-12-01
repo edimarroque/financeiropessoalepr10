@@ -773,3 +773,8 @@ alter table public.investimentos
   add column if not exists limite_valor numeric(14,2),   -- ex.: 10000 (Mercado Pago: 120% até R$ 10 mil)
   add column if not exists pct_acima    numeric(9,4),    -- % do índice acima do limite (ex.: 100)
   add column if not exists periodos     jsonb;           -- [{ "ate": "2024-12-31", "percentual": 100 }]
+
+-- v1.6.10 — cofrinho/investimento de terceiros (dinheiro de outra pessoa: calcula igual, fica fora do patrimônio)
+alter table public.investimentos
+  add column if not exists terceiro    boolean not null default false,
+  add column if not exists terceiro_de text;

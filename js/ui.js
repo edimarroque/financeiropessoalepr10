@@ -65,7 +65,7 @@ export function confirmar(titulo, texto, botoes = [{ valor: 'sim', rotulo: 'Conf
   return new Promise((resolve) => {
     let escolhido = false;
     modal(titulo, `
-      <p class="texto-confirmar">${texto}</p>
+      <div class="texto-confirmar">${texto}</div>
       <div class="acoes">
         <button class="btn" data-v="">Cancelar</button>
         ${botoes.map((b) => `<button class="btn ${b.classe || 'btn-primario'}" data-v="${esc(b.valor)}">${esc(b.rotulo)}</button>`).join('')}
