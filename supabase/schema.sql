@@ -795,3 +795,19 @@ alter table public.lancamentos
   add column if not exists investimento_id uuid references public.investimentos(id) on delete set null;
 create index if not exists lancamentos_investimento_idx on public.lancamentos(investimento_id);
 create index if not exists investimentos_conta_idx on public.investimentos(conta_id);
+
+-- ---------------------------------------------------------------------
+-- v1.6.11: Histórico de importações — de onde veio, destino, período coberto e conferência
+-- (só colunas novas; importações antigas são calculadas na tela a partir dos lançamentos)
+-- ---------------------------------------------------------------------
+alter table public.lotes_importacao
+  add column if not exists conta_id    uuid references public.contas(id) on delete set null,
+  add column if not exists cartao_id   uuid references public.cartoes(id) on delete set null,
+  add column if not exists fonte       text,          -- 'pagina' | 'telegram' | 'drive'
+  add column if not exists arquivo     text,
+  add column if not exists periodo_ini date,
+  add column if not exists periodo_fim date,
+  add column if not exists conferencia text,          -- 'ok' | 'diferenca' | 'revisar'
+  add column if not exists conferencia_info jsonb;
+create index if not exists lotes_importacao_conta_idx on public.lotes_importacao(conta_id);
+create index if not exists lotes_importacao_cartao_idx on public.lotes_importacao(cartao_id);

@@ -7,6 +7,7 @@ import { hoje, fmtData, somarMeses, somarDias, faturaDoPagamento, faturasParaPag
 import { esc, brl, toast, confirmar, comCarregando } from '../ui.js';
 import { sugerir } from '../categorizar.js';
 import { chamarApi, paraBase64 } from '../servicos/api.js';
+import { statusConferencia } from '../importacoes.js';
 import { lerCSV, lerOFX, textoDoPDF, itensDaFatura, lerPdfComIA, lerImagensComIA, decodificar, normDesc, chavesDesc, mesmaDescricao } from '../import/parsers.js';
 
 // estado da importação em andamento
@@ -15,6 +16,14 @@ let imp = null;
 let origemArquivo = null, arquivoAtual = null;
 let picAviso = 0;
 let caixa = null; // itens da Caixa de entrada (carregados sob demanda)
+// v1.6.11: "Reimportar" do Histórico — arquivo do Drive a carregar quando a tela abrir
+let reimportar = null;
+
+/** Histórico de importações → Reimportar: abre o Importar com o arquivo original do Drive já escolhido */
+export function reimportarDoDrive(info) {
+  reimportar = { id: info.lote.drive_file_id, nome: info.arquivo || 'arquivo.pdf', conta_id: info.lote.conta_id, cartao_id: info.lote.cartao_id };
+  location.hash = '#/importar';
+}
 
 const ORIGEM_ROT = { fatura_pdf: '📄 Fatura PDF', extrato_pdf: '📄 Extrato PDF', print: '📸 Print/foto', ofx: '🏦 Extrato OFX', csv: '📑 CSV', planilha: '📊 Planilha/CSV do app' };
 
@@ -70,7 +79,7 @@ function renderInicio(el) {
     </section>
 
     <section class="cartao-bloco">
-      <h2>Importações feitas</h2>
+      <div class="cab-lista"><h2>Importações feitas</h2><a class="btn btn-peq" href="#/importacoes" data-historico>📜 Histórico completo</a></div>
       <p class="dica">Se uma importação deu errado, toque em <b>Remover</b>: todos os lançamentos dela são apagados e você pode importar de novo.</p>
       ${S.lotes.length ? `<div class="lista">${S.lotes.map((l) => `
         <div class="item item-estatico">
@@ -195,6 +204,20 @@ function renderInicio(el) {
     });
     render(el);
   };
+
+  if (reimportar) {
+    const r0 = reimportar; reimportar = null;
+    (async () => {
+      try {
+        const r = await chamarApi('drive', { acao: 'baixar', id: r0.id });
+        const bytes = Uint8Array.from(atob(r.base64), (ch) => ch.charCodeAt(0));
+        await escolher(new File([bytes], r.nome || r0.nome, { type: r.mime || 'application/pdf' }), { origem: 'drive', id: r0.id, nome: r.nome || r0.nome });
+        const alvo = r0.cartao_id ? `cartao:${r0.cartao_id}` : r0.conta_id ? `conta:${r0.conta_id}` : '';
+        if (alvo && selDest.querySelector(`option[value="${alvo}"]`)) { selDest.value = alvo; opcoesVenc(); visibilidade(); }
+        toast('Arquivo original carregado do Drive. Confira o destino e toque em “Ler arquivo” — o que já existe vem marcado como já importado.');
+      } catch (e) { toast('Não consegui baixar o arquivo do Drive: ' + e.message, 'erro'); }
+    })();
+  }
 
   el.querySelectorAll('[data-ver-lote]').forEach((a) => a.onclick = () => window.dispatchEvent(new CustomEvent('filtro-lote', { detail: a.dataset.verLote })));
   el.querySelectorAll('[data-desfazer]').forEach((b) => b.onclick = () => desfazer(S.lotes.find((l) => l.id === b.dataset.desfazer), b, () => render(el)));
@@ -672,7 +695,14 @@ async function gravar(botao, el) {
   const total = arred(sel.reduce((s, l) => s - (cfg.destTipo === 'conta' ? sinalNaConta(l, cfg.destId) : (l.tipo === 'entrada' ? 1 : -1)) * Number(l.valor), 0));
   const grupos = new Map(); // agrupa a parcela lida com as futuras criadas
   await comCarregando(botao, async () => {
-    const [lote] = await db.inserir('lotes_importacao', [{ origem, descricao: `${ORIGEM_ROT[origem]}${cfg.ia ? ' (IA)' : ''} · ${destinoTxt} · ${cfg.arquivo}`, quantidade: sel.length, total }]);
+    const conf = conferenciaDaImportacao(cfg, imp.lido, linhas, sel);
+    const datasP = linhas.filter((l) => !l.futura && (l.incluir || l.dup)).map((l) => l.data_movimento).filter(Boolean).sort();
+    const [lote] = await db.inserir('lotes_importacao', [{ origem, descricao: `${ORIGEM_ROT[origem]}${cfg.ia ? ' (IA)' : ''} · ${destinoTxt} · ${cfg.arquivo}`, quantidade: sel.length, total,
+      // v1.6.11: dados do Histórico de importações
+      conta_id: cfg.destTipo === 'conta' ? cfg.destId : null, cartao_id: cfg.destTipo === 'cartao' ? cfg.destId : null,
+      fonte: cfg.origemArquivo?.origem === 'drive' ? 'drive' : cfg.origemArquivo?.origem === 'telegram' ? 'telegram' : 'pagina',
+      arquivo: cfg.arquivo || null, periodo_ini: datasP[0] || null, periodo_fim: datasP[datasP.length - 1] || null,
+      conferencia: conf.status, conferencia_info: { itens: conf.itens, repetidos: linhas.filter((l) => l.dup || l.jaImportado).length, venc: cfg.venc || null } }]);
     const registros = sel.map((l) => {
       let grupo = null;
       if (l.parcela_total && cfg.destTipo === 'cartao') {
@@ -811,7 +841,10 @@ async function guardarOriginal(cfg, sel, lote) {
   }
   const descricao = `${sel.length} lançamento(s) · lote ${lote.id.slice(0, 8)}`;
   let r;
-  if (cfg.origemArquivo?.origem === 'drive') r = await chamarApi('drive', { acao: 'arquivar', id: cfg.origemArquivo.id, mes, tipo, nome, descricao });
+  // v1.6.11: substituir = reimportar o mesmo arquivo troca o anterior (vai para a lixeira do Drive) em vez de criar “(2)”
+  let substituidos = 0, scriptAntigo = false;
+  const anotar = (x) => { if (!x) return; if (x.versao >= 2) substituidos += Number(x.substituidos) || 0; else scriptAntigo = true; };
+  if (cfg.origemArquivo?.origem === 'drive') { r = await chamarApi('drive', { acao: 'arquivar', id: cfg.origemArquivo.id, mes, tipo, nome, descricao, substituir: true }); anotar(r); }
   else if (cfg.imagens && cfg.imagens.length) {
     // prints: cada imagem com o próprio nome (…_print-1.png, …_print-2.png); o lote aponta para o primeiro
     for (let k = 0; k < cfg.imagens.length; k++) {
@@ -819,18 +852,38 @@ async function guardarOriginal(cfg, sel, lote) {
       if (f.size > 3 * 1024 * 1024) continue;
       const ex = (f.name.split('.').pop() || 'jpg').toLowerCase();
       const nomeK = nome.replace(/\.jpg$/, `_print-${k + 1}.${ex}`);
-      const rk = await chamarApi('drive', { acao: 'salvar', mes, tipo, nome: nomeK, mime: f.type || 'image/jpeg', base64: await paraBase64(f), descricao });
+      const rk = await chamarApi('drive', { acao: 'salvar', mes, tipo, nome: nomeK, mime: f.type || 'image/jpeg', base64: await paraBase64(f), descricao, substituir: true });
+      anotar(rk);
       if (!r && rk?.id) r = rk;
     }
   } else {
     const f = cfg.arquivoObj;
     if (!f || f.size > 3 * 1024 * 1024) return;
     const base64 = await paraBase64(f);
-    r = await chamarApi('drive', { acao: 'salvar', mes, tipo, nome, mime: f.type || 'application/octet-stream', base64, descricao });
+    r = await chamarApi('drive', { acao: 'salvar', mes, tipo, nome, mime: f.type || 'application/octet-stream', base64, descricao, substituir: true });
+    anotar(r);
   }
   if (r?.id) await db.atualizar('lotes_importacao', lote.id, { drive_file_id: r.id }).catch(() => {});
   caixa = null;
-  toast(`📁 Arquivo guardado no Drive: ${mes} / ${tipo === 'fatura' ? 'Faturas_Cartao' : 'Extratos_Conta'}.`);
+  toast(`📁 Arquivo guardado no Drive: ${mes} / ${tipo === 'fatura' ? 'Faturas_Cartao' : 'Extratos_Conta'}.`
+    + (substituidos ? ` ♻️ Já havia um arquivo com o mesmo nome: o anterior foi para a lixeira do Drive (sem cópia “(2)”).` : '')
+    + (scriptAntigo ? ' ⚠️ Atualize o script do Drive (Integrações → Google Drive) para não criar cópias “(2)” ao reimportar.' : ''));
+}
+
+/** v1.6.11: conferência guardada no Histórico (mesmas contas da prévia): itens [{rotulo, arquivo, app}] e status */
+function conferenciaDaImportacao(cfg, lido, linhas, sel) {
+  const principais = linhas.filter((l) => !l.futura);
+  const sinalL = (l) => (cfg.destTipo === 'conta' ? sinalNaConta(l, cfg.destId) : (l.tipo === 'entrada' ? 1 : -1));
+  const totalArquivo = arred(principais.filter((l) => l.incluir || l.dup).reduce((s, l) => s - sinalL(l) * l.valor, 0));
+  const itens = [];
+  if (lido.totalDeclarado != null) itens.push({ rotulo: 'Total da fatura', arquivo: arred(lido.totalDeclarado), app: totalArquivo });
+  else if (lido.variacaoDeclarada != null) itens.push({ rotulo: 'Saldo final − saldo inicial', arquivo: arred(lido.variacaoDeclarada), app: arred(-totalArquivo) });
+  if (cfg.destTipo === 'conta' && lido.saldoFinal && lido.saldoFinal.valor != null) {
+    const conta = contaPorId(cfg.destId);
+    const dataSaldo = lido.saldoFinal.data || principais.map((l) => l.data_movimento).sort().pop() || hoje();
+    itens.push({ rotulo: `Saldo em ${fmtData(dataSaldo)}`, arquivo: arred(lido.saldoFinal.valor), app: arred(saldoConta(conta, [...S.lancs, ...sel.filter((l) => !l.dup)], dataSaldo)) });
+  }
+  return { itens, status: statusConferencia(itens) };
 }
 
 /** Pagamento do extrato que ainda não achou fatura e tem o valor do total desta fatura (pago até 20 dias antes / 45 depois do vencimento) */

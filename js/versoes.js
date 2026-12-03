@@ -1,6 +1,19 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.11', data: '2026-12-03', titulo: 'Histórico de importações e Drive sem cópias “(2)”',
+    novidades: [
+      '📜 Nova tela Histórico de importações (Importar → “📜 Histórico completo”): todas as importações com data, conta/cartão, arquivo, período coberto, quantidade, entradas, saídas, origem (Página, Telegram ou Drive) e status (✅ conferido, ⚠️ diferença, ⏳ a revisar).',
+      '🔎 Filtros por conta/cartão, tipo, status, origem e data. Gráficos: linha do tempo por conta/cartão com os períodos importados e os buracos em vermelho (conta: mais de 7 dias sem extrato; cartão: fatura do mês que falta), valores importados por mês e rosca por origem.',
+      '🧾 Detalhe da importação (toque na linha): lançamentos, conferência arquivo × app (total da fatura, saldo final do extrato), repetidos, faltantes e ações — Ver arquivo no Drive, prévia do PDF na própria tela, Reimportar (abre o original do Drive no Importar; o que já existe vem como já importado), marcar como conferida e desfazer.',
+      '♻️ Drive: importar de novo o mesmo arquivo substitui o anterior (o antigo vai para a lixeira do Drive, recuperável por 30 dias) em vez de criar “… (2).pdf”. Precisa atualizar o script do Drive uma vez (Integrações → Google Drive → copiar o código novo → Implantar → Gerenciar implantações → ✎ → Nova versão).',
+    ],
+    correcoes: [
+      'Nenhum dado já gravado foi alterado: a tabela de importações só ganhou campos novos (conta/cartão, origem, arquivo, período e conferência). As importações antigas aparecem montadas a partir dos lançamentos delas, com status “⏳ a revisar” até você marcar.',
+      'O arquivo “… (2).pdf” que já existe no Drive continua lá; apague à mão se não quiser.',
+    ],
+  },
+  {
     versao: '1.6.10.2', data: '2026-12-01', titulo: 'PIC Itaú completo',
     novidades: [
       '🎟️ Novo tipo “Capitalização (PIC)” em Investimentos (classe Outros): conta que paga, nº do título, valor da parcela, total de parcelas, data da 1ª e o texto do extrato (padrão “CAP PIC”). No cadastro novo dá para informar quantas parcelas já foram pagas — elas entram como aportes mensais.',
@@ -296,7 +309,8 @@ export const VERSOES = [
 
 export const PROXIMAS = [
   '⏭️ v1.6.9 (continuação): atualizar caixinha pelo Telegram ou print (Gemini, com prévia), Tesouro Direto e dólar PTAX da Nomad; página Investimentos separada com filtros, rendimento × CDI e “Onde está meu dinheiro”; rendimentos como receita; reconhecer aplicações nos extratos; Rico/XP pela B3, fundos/previdência por PDF e conferência de caixa mensal.',
-  '⏭️ v1.6.11: checklist semanal de importações por conta/cartão/investimento, Drive sem cópias “(2)” e tela Histórico de importações.',
+  '⏭️ v1.6.11.1: checklist semanal de importações por conta/cartão/investimento (✅/⏳/⚠️ por semana, frequência por item, contador de pendentes e lembrete semanal no Telegram).',
+  '⏭️ v1.6.11.2: caixinhas com Depositado, Retirado, Líquido aplicado e Rendeu em R$; imposto certo em RDB/CDB reaplicado no vencimento e botão “Quanto posso sacar só do rendimento”.',
   '⏭️ v1.6.12: alerta de cheque especial no Telegram, atualização ao vivo, botão “É necessário para mim” e painel “Onde estou perdendo dinheiro”.',
   '💡 Continue anotando ideias no campo “Sugestões de melhorias” acima — cada item vira uma versão nova.',
 ];

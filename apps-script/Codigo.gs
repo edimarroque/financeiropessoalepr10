@@ -16,7 +16,9 @@ const SUBPASTAS = { fatura: 'Faturas_Cartao', extrato: 'Extratos_Conta', recibo:
 const BASE = { entrada: ['00_', '00_Caixa_de_Entrada (ainda não usados)'], arquivo: ['01_', '01_Arquivo_por_Mes (já usados)'],
   backups: ['02_', '02_Backups'], revisar: ['03_', '03_Revisar_ou_Descartados'], docs: ['04_', '04_Documentos_do_App'] };
 
-function doGet() { return saida({ ok: true, app: 'Financeiro Pessoal — Drive', versao: 1 }); }
+const VERSAO_SCRIPT = 2; // v2 (app v1.6.11): reimportar o mesmo arquivo substitui o anterior em vez de criar cópia “(2)”
+
+function doGet() { return saida({ ok: true, app: 'Financeiro Pessoal — Drive', versao: VERSAO_SCRIPT }); }
 
 function doPost(e) {
   try {
@@ -31,7 +33,7 @@ function doPost(e) {
 }
 
 const ACOES = {
-  ping: () => ({ hora: new Date().toISOString() }),
+  ping: () => ({ hora: new Date().toISOString(), versao: VERSAO_SCRIPT }),
 
   estrutura: () => {
     const ano = new Date().getFullYear();
@@ -61,18 +63,23 @@ const ACOES = {
     const a = arquivoDoApp(p.id);
     const destino = pastaDoMes(p.mes, p.tipo || 'fatura');
     a.moveTo(destino);
-    if (p.nome) a.setName(nomeUnico(destino, limparNome(p.nome), a.getId()));
+    let substituidos = 0;
+    if (p.nome) {
+      if (p.substituir) substituidos = substituirMesmoNome(destino, limparNome(p.nome), a.getId());
+      a.setName(nomeUnico(destino, limparNome(p.nome), a.getId()));
+    }
     a.setDescription('✅ Usado no app em ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm') + (p.descricao ? ' · ' + p.descricao : ''));
-    return { id: a.getId(), url: a.getUrl(), pasta: destino.getName() };
+    return { id: a.getId(), url: a.getUrl(), pasta: destino.getName(), substituidos: substituidos, versao: VERSAO_SCRIPT };
   },
 
   salvar: (p) => {
     const destino = pastaDoMes(p.mes, p.tipo || 'recibo');
     const blob = Utilities.newBlob(Utilities.base64Decode(p.base64), p.mime || 'application/octet-stream', limparNome(p.nome || 'arquivo'));
     const a = destino.createFile(blob);
+    const substituidos = p.substituir ? substituirMesmoNome(destino, limparNome(p.nome || 'arquivo'), a.getId()) : 0;
     a.setName(nomeUnico(destino, limparNome(p.nome || 'arquivo'), a.getId()));
     if (p.descricao) a.setDescription(p.descricao);
-    return { id: a.getId(), url: a.getUrl() };
+    return { id: a.getId(), url: a.getUrl(), substituidos: substituidos, versao: VERSAO_SCRIPT };
   },
 
   salvarEntrada: (p) => {
@@ -160,6 +167,19 @@ function nomeUnico(pasta, nome, idAtual) {
     if (!conflito) return final;
     final = base + ' (' + (i++) + ')' + ext;
   }
+}
+
+/** Reimportação do mesmo arquivo: o anterior com o mesmo nome vai para a lixeira do Drive (recuperável por 30 dias) */
+function substituirMesmoNome(pasta, nome, idAtual) {
+  const it = pasta.getFilesByName(nome);
+  let n = 0;
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.getId() === idAtual) continue;
+    f.setDescription('♻️ Substituído por uma nova importação em ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm'));
+    f.setTrashed(true); n++;
+  }
+  return n;
 }
 
 function saida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

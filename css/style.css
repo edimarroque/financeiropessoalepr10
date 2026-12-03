@@ -682,3 +682,23 @@ main#tela { min-width: 0; }
 .pic-contador .barra { flex: 1; height: 12px; }
 .pic-tela h3 { margin: 16px 0 8px; font-size: 1rem; }
 .pic-tela .resumo-linha .dica { display: block; margin: 2px 0 0; }
+
+/* v1.6.11 — Histórico de importações */
+.modal.modal-largo { max-width: 860px; }
+.tl-rolagem { overflow-x: auto; }
+.grafico.tl { min-width: 640px; }
+.tl .tl-nome { font-size: 13px; fill: var(--texto); font-weight: 600; }
+.tl .tl-ok { fill: var(--verde); opacity: .85; }
+.tl .tl-ok.clicavel { cursor: pointer; }
+.tl .tl-ok.clicavel:hover { opacity: 1; }
+.tl .tl-buraco { fill: var(--vermelho); opacity: .75; }
+.tl .tl-aberto { fill: #f59e0b; opacity: .45; }
+.hi-arq { max-width: 260px; overflow-wrap: anywhere; font-size: .84rem; }
+.hi-info { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 14px; margin: 10px 0 14px; }
+@media (min-width: 700px) { .hi-info { grid-template-columns: repeat(4, 1fr); } }
+.hi-info > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hi-info small { color: var(--suave); font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; font-weight: 650; }
+.hi-det h3 { margin: 16px 0 6px; font-size: 1rem; }
+.hi-acoes { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hi-previa { width: 100%; height: 520px; border: 1px solid var(--borda); border-radius: 12px; margin-top: 10px; background: var(--fundo-2); }
+.tabela .selo { white-space: nowrap; }
