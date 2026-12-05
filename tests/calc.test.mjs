@@ -71,3 +71,24 @@ console.log('v1.4 calc OK');
   assert.equal(c.saldoConta(usdC, [{ tipo: 'saida', conta_id: 'u', valor: 55, valor_moeda: 10, situacao: 'pago', data_pagamento: '2026-11-02' }]), 90);
 }
 console.log('v1.5 calc OK');
+// v1.6.12: extrato da conta
+{
+  const k = { id: 'k', saldo_inicial: 1000, data_saldo: '2026-11-01' };
+  const L = [
+    { tipo: 'entrada', conta_id: 'k', valor: 500, situacao: 'recebido', data_pagamento: '2026-11-05' },
+    { tipo: 'saida', conta_id: 'k', valor: 200, situacao: 'pago', data_pagamento: '2026-12-02' },
+    { tipo: 'transferencia', conta_id: null, conta_destino_id: 'k', investimento_id: 'pic', valor: 300, situacao: 'pago', data_pagamento: '2026-12-04' },
+    { tipo: 'pagamento_fatura', conta_id: 'k', cartao_id: 'x', valor: 100, situacao: 'pago', data_pagamento: '2026-12-04' },
+    { tipo: 'saida', conta_id: 'k', cartao_id: 'x', valor: 999, situacao: 'pendente', data_pagamento: '2026-12-10' },
+    { tipo: 'saida', conta_id: 'k', valor: 50, situacao: 'pendente', data_pagamento: '2026-12-20' },
+  ];
+  const e = c.extratoConta(k, L, '2026-12-01', '2026-12-31', '2026-12-05');
+  assert.equal(e.saldoInicial, 1500); assert.equal(e.entradas, 300); assert.equal(e.saidas, 300); assert.equal(e.saldoFinal, 1500);
+  assert.equal(e.linhas.length, 4); assert.equal(e.previstoSaidas, 50);
+  assert.equal(e.linhas[0].saldo, 1300); assert.equal(e.linhas[1].saldo, 1600); assert.equal(e.linhas[2].saldo, 1500);
+  assert.equal(e.diario.length, 5); assert.equal(e.diario[4].saldo, 1500);
+  assert.equal(e.saldoFinal, c.saldoConta(k, L, '2026-12-31'));
+  const e0 = c.extratoConta(k, L, '2026-10-01', '2026-11-30', '2026-12-05');
+  assert.equal(e0.saldoInicial, 1000); assert.equal(e0.saldoFinal, 1500); assert.equal(e0.diario[0].data, '2026-11-01');
+}
+console.log('v1.6.12 extrato OK');

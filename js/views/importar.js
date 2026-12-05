@@ -4,6 +4,7 @@ import { S, recarregarLancamentos, recarregarLotes, recarregarCadastros, recarre
 import { ehPic, picDoLancamento, comoAportePic, aportesFaltantes } from '../pic.js';
 import { prefs, salvarPrefs } from '../prefs.js';
 import { hoje, fmtData, somarMeses, somarDias, faturaDoPagamento, faturasParaPagamento, saldoConta, fatura, vencimentosDoCartao, vencimentoAtual, fechamentoDoVencimento, arred, aConfirmar, CORTE_PLANILHA, diasEntre } from '../calc.js';
+import { textoInvestimento } from '../components/visual.js';
 import { esc, brl, toast, confirmar, comCarregando } from '../ui.js';
 import { sugerir } from '../categorizar.js';
 import { chamarApi, paraBase64 } from '../servicos/api.js';
@@ -667,7 +668,7 @@ function statusPagamento(l) {
 }
 
 function rotDestinoApp(l) {
-  if (l.tipo === 'transferencia' && l.investimento_id) return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → 🎟️ ${S.investimentos.find((i) => i.id === l.investimento_id)?.nome || 'investimento'}`;
+  if (l.tipo === 'transferencia' && l.investimento_id) return textoInvestimento(l, contaPorId, S.investimentos);
   if (l.tipo === 'transferencia') return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → ${contaPorId(l.conta_destino_id)?.nome || '?'}`;
   if (l.tipo === 'pagamento_fatura') return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → 💳 ${cartaoPorId(l.cartao_id)?.nome || '?'}`;
   return l.cartao_id ? `💳 ${cartaoPorId(l.cartao_id)?.nome || '?'}` : `🏦 ${contaPorId(l.conta_id)?.nome || '?'}`;

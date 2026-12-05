@@ -481,3 +481,51 @@ export function aConfirmar(l) {
 }
 /** Fim do período que veio da planilha migrada: arquivo com data até aqui é comparado com a planilha, não duplicado */
 export const CORTE_PLANILHA = '2026-09-30';
+
+// ---------------------------------------------------------------------
+// v1.6.12: extrato de uma conta (tela Contas) — mesma regra do saldoConta
+// ---------------------------------------------------------------------
+/** Efeito de um lançamento no saldo da conta: +1 entra, -1 sai, 0 não mexe */
+export function sinalNaConta(conta, l) {
+  if (l.tipo === 'entrada' && l.conta_id === conta.id && !l.cartao_id) return 1;
+  if (l.tipo === 'saida' && l.conta_id === conta.id && !l.cartao_id) return -1;
+  if (l.tipo === 'pagamento_fatura' && l.conta_id === conta.id) return -1;
+  if (l.tipo === 'transferencia') {
+    if (l.conta_id === conta.id && l.conta_destino_id === conta.id) return 0;
+    if (l.conta_id === conta.id) return -1;
+    if (l.conta_destino_id === conta.id) return 1;
+  }
+  return 0;
+}
+
+/**
+ * Extrato da conta no intervalo [ini, fim] pela data de pagamento.
+ * linhas: realizados com o saldo logo após cada um; previstos (pendentes) vêm marcados e não mexem no saldo.
+ * diario: saldo no fim de cada dia de ini até min(fim, hoje).
+ */
+export function extratoConta(conta, lancs, ini, fim, ref = hoje()) {
+  const valorDe = (l) => (conta.moeda && conta.moeda !== 'BRL' && l.valor_moeda != null ? Number(l.valor_moeda) : Number(l.valor));
+  const inicio = ini < conta.data_saldo ? conta.data_saldo : ini;
+  const saldoInicial = ini <= conta.data_saldo ? arred(Number(conta.saldo_inicial) || 0) : saldoConta(conta, lancs, diaAnterior(ini));
+  const doPeriodo = lancs
+    .filter((l) => l.data_pagamento >= inicio && l.data_pagamento <= fim && sinalNaConta(conta, l) !== 0)
+    .sort((a, b) => a.data_pagamento.localeCompare(b.data_pagamento) || (sinalNaConta(conta, b) - sinalNaConta(conta, a)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  let s = saldoInicial, entradas = 0, saidas = 0, prevE = 0, prevS = 0;
+  const linhas = doPeriodo.map((l) => {
+    const sinal = sinalNaConta(conta, l), v = valorDe(l), previsto = !realizado(l);
+    if (previsto) { if (sinal > 0) prevE += v; else prevS += v; }
+    else { s = arred(s + sinal * v); if (sinal > 0) entradas += v; else saidas += v; }
+    return { l, sinal, valor: v, previsto, saldo: previsto ? null : s };
+  });
+  const saldoFinal = s;
+  // saldo no fim de cada dia
+  const diario = [];
+  const ultimo = fim < ref ? fim : ref;
+  if (inicio <= ultimo) {
+    const porDia = new Map();
+    for (const x of linhas) if (!x.previsto) porDia.set(x.l.data_pagamento, x.saldo);
+    let atual = saldoInicial;
+    for (let d = inicio; d <= ultimo; d = somarDias(d, 1)) { if (porDia.has(d)) atual = porDia.get(d); diario.push({ data: d, saldo: atual }); }
+  }
+  return { saldoInicial, linhas, entradas: arred(entradas), saidas: arred(saidas), saldoFinal, previstoEntradas: arred(prevE), previstoSaidas: arred(prevS), diario };
+}

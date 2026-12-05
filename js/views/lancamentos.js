@@ -2,6 +2,7 @@
 import * as db from '../db.js';
 import { S, recarregarLancamentos, contaPorId, cartaoPorId, categoriaPorId, nomeCategoria } from '../state.js';
 import { fmtData, arred, hoje, aConfirmar } from '../calc.js';
+import { textoInvestimento } from '../components/visual.js';
 import { periodoHTML, ligarPeriodo, noPeriodo, rotuloPeriodo } from '../components/periodo.js';
 import { esc, brl, toast, confirmar } from '../ui.js';
 import { abrirFormLancamento } from './form-lancamento.js';
@@ -23,7 +24,7 @@ window.addEventListener('filtro-categoria', (e) => {
 });
 
 function origemTexto(l) {
-  if (l.tipo === 'transferencia' && l.investimento_id) return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → 🎟️ ${S.investimentos.find((i) => i.id === l.investimento_id)?.nome || 'investimento'}`;
+  if (l.tipo === 'transferencia' && l.investimento_id) return textoInvestimento(l, contaPorId, S.investimentos);
   if (l.tipo === 'transferencia') return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → ${contaPorId(l.conta_destino_id)?.nome || '?'}`;
   if (l.tipo === 'pagamento_fatura') return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → 💳 ${cartaoPorId(l.cartao_id)?.nome || '?'}`;
   if (l.cartao_id) return `💳 ${cartaoPorId(l.cartao_id)?.nome || '?'}`;

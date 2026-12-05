@@ -1,6 +1,20 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12', data: '2026-12-05', titulo: 'Tela de Contas com extrato por conta',
+    novidades: [
+      '🏦 Nova tela Contas no menu lateral (entre Lançamentos e Cartões; no celular fica em Mais): uma caixa por conta bancária, no estilo de Cartões, com saldo de hoje, entradas, saídas e resultado do período escolhido no topo.',
+      '📈 Gráfico do saldo no fim de cada dia (no “Ano todo”, no fim de cada mês) e quadro com saldo no início, hoje, previsto e no fim do período.',
+      '📒 Extrato da conta: todas as movimentações (receitas, despesas, transferências, pagamentos de fatura e resgates/aportes de investimento) com o saldo logo após cada uma — o saldo do fim do dia em negrito. Lançamentos pendentes aparecem como “⏳ previsto”, sem mexer no saldo. Filtros por data (de/até), só entradas ou só saídas e busca por descrição ou valor. Toque numa linha para editar.',
+      '⚖️ Conferência com o banco direto na caixa da conta, com o selo ✅ conferido ou ⚠️ diferença da última conferência. Botões “+ Lançamento” (já com a conta escolhida) e “🎨 Personalizar” (abre o cadastro da conta).',
+    ],
+    correcoes: [
+      'Lançamentos e Importar: o resgate de um investimento para a conta (ex.: resgate do PIC em 04/12/2026) aparecia como “🏦 ? → 🎟️ PIC Itaú”; agora mostra “🎟️ PIC Itaú → 🏦 conta itau pessoal”. Aportes continuam “🏦 conta → investimento”.',
+      'Gráficos de linha: a última data do eixo não fica mais cortada na borda.',
+      'Nenhum dado já gravado foi alterado (só telas novas e textos).',
+    ],
+  },
+  {
     versao: '1.6.11', data: '2026-12-03', titulo: 'Histórico de importações e Drive sem cópias “(2)”',
     novidades: [
       '📜 Nova tela Histórico de importações (Importar → “📜 Histórico completo”): todas as importações com data, conta/cartão, arquivo, período coberto, quantidade, entradas, saídas, origem (Página, Telegram ou Drive) e status (✅ conferido, ⚠️ diferença, ⏳ a revisar).',
@@ -311,6 +325,6 @@ export const PROXIMAS = [
   '⏭️ v1.6.9 (continuação): atualizar caixinha pelo Telegram ou print (Gemini, com prévia), Tesouro Direto e dólar PTAX da Nomad; página Investimentos separada com filtros, rendimento × CDI e “Onde está meu dinheiro”; rendimentos como receita; reconhecer aplicações nos extratos; Rico/XP pela B3, fundos/previdência por PDF e conferência de caixa mensal.',
   '⏭️ v1.6.11.1: checklist semanal de importações por conta/cartão/investimento (✅/⏳/⚠️ por semana, frequência por item, contador de pendentes e lembrete semanal no Telegram).',
   '⏭️ v1.6.11.2: caixinhas com Depositado, Retirado, Líquido aplicado e Rendeu em R$; imposto certo em RDB/CDB reaplicado no vencimento e botão “Quanto posso sacar só do rendimento”.',
-  '⏭️ v1.6.12: alerta de cheque especial no Telegram, atualização ao vivo, botão “É necessário para mim” e painel “Onde estou perdendo dinheiro”.',
+  '⏭️ v1.6.12.1: painel “Onde estou perdendo dinheiro” (juros, IOF, tarifas, duplicados, assinaturas), botão “É necessário para mim”, alerta de cheque especial no Telegram e atualização ao vivo.',
   '💡 Continue anotando ideias no campo “Sugestões de melhorias” acima — cada item vira uma versão nova.',
 ];

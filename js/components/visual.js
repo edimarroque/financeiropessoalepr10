@@ -160,3 +160,13 @@ export function comprimirFoto(arquivo) {
     img.src = url;
   });
 }
+
+// v1.6.12: texto origem → destino de uma transferência ligada a investimento.
+// Aporte: conta → investimento. Resgate (sem conta de origem): investimento → conta.
+export function textoInvestimento(l, contaPorId, investimentos = []) {
+  const inv = investimentos.find((i) => i.id === l.investimento_id);
+  const ic = inv?.subtipo === 'Capitalização (PIC)' ? '🎟️' : '📈';
+  const nomeInv = `${ic} ${inv?.nome || 'investimento'}`;
+  if (!l.conta_id && l.conta_destino_id) return `${nomeInv} → 🏦 ${contaPorId(l.conta_destino_id)?.nome || '?'}`;
+  return `🏦 ${contaPorId(l.conta_id)?.nome || '?'} → ${nomeInv}`;
+}

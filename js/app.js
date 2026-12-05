@@ -6,6 +6,7 @@ import { privado, alternarPrivacidade } from './privacidade.js';
 import * as painel from './views/painel.js';
 import * as lancamentos from './views/lancamentos.js';
 import * as cartoes from './views/cartoes.js';
+import * as contas from './views/contas.js';
 import * as cadastros from './views/cadastros.js';
 import * as mais from './views/mais.js';
 import * as importar from './views/importar.js';
@@ -33,6 +34,7 @@ import { instalar, podeInstalar } from './servicos/instalar.js';
 const ROTAS = {
   painel: { titulo: 'Painel', icone: '🏠', view: painel, grupo: 'principal' },
   lancamentos: { titulo: 'Lançamentos', icone: '📋', view: lancamentos, grupo: 'principal' },
+  contas: { titulo: 'Contas', icone: '🏦', view: contas, grupo: 'principal' },
   cartoes: { titulo: 'Cartões', icone: '💳', view: cartoes, grupo: 'principal' },
   dashboards: { titulo: 'Dashboards', icone: '📊', view: dashboards, grupo: 'principal' },
   patrimonio: { titulo: 'Patrimônio', icone: '💎', view: patrimonio, grupo: 'principal' },
@@ -48,7 +50,7 @@ const ROTAS = {
 };
 const MOBILE = ['painel', 'lancamentos', 'cartoes', 'dashboards', 'mais'];
 // telas em que o botão flutuante "+" (novo lançamento) aparece — só no celular
-const COM_FAB = ['painel', 'lancamentos', 'cartoes'];
+const COM_FAB = ['painel', 'lancamentos', 'contas', 'cartoes'];
 
 const raiz = document.getElementById('app');
 

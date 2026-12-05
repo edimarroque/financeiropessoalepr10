@@ -101,6 +101,7 @@ export function render(el) {
       <button class="btn" data-perfil>✏️ Editar perfil</button>
     </section>
     <div class="atalhos">
+      <a href="#/contas"><span>🏦</span>Contas <small>extrato por conta</small></a>
       <a href="#/importar"><span>📥</span>Importar</a>
       <a href="#/cadastros"><span>⚙️</span>Cadastros</a>
       <a href="#/assistente"><span>🤖</span>Assistente IA</a>

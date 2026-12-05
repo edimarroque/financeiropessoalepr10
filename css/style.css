@@ -702,3 +702,33 @@ main#tela { min-width: 0; }
 .hi-acoes { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hi-previa { width: 100%; height: 520px; border: 1px solid var(--borda); border-radius: 12px; margin-top: 10px; background: var(--fundo-2); }
 .tabela .selo { white-space: nowrap; }
+
+/* v1.6.12: tela Contas */
+.contas-resumo { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin-bottom: 14px; }
+.contas-resumo > div { display: flex; flex-direction: column; background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); padding: 10px 16px; min-width: 200px; }
+.contas-resumo > div b { font-size: 1.35rem; }
+.contas-chip { display: flex; align-items: center; gap: 8px; background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); padding: 8px 14px; color: inherit; text-decoration: none; min-width: 0; }
+.contas-chip span { color: var(--suave); font-size: .85rem; }
+.contas-chip:hover { border-color: var(--acento); }
+.conta-selo { flex: 0 0 auto; }
+.conta-bloco.inativo { opacity: .7; }
+.conta-periodo { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.conta-periodo div { display: flex; flex-direction: column; min-width: 0; }
+.conta-periodo small { font-size: .72rem; color: var(--suave); }
+.conta-grafico { margin: 6px 0 4px; }
+.conta-grafico .grafico { max-height: 190px; width: 100%; }
+.extrato-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0 4px; }
+.extrato-filtros label { display: flex; flex-direction: column; font-size: .75rem; color: var(--suave); }
+.tabela-rolar { overflow-x: auto; }
+.tabela.extrato td { vertical-align: top; }
+.tabela.extrato tbody tr[data-id] { cursor: pointer; }
+.tabela.extrato tbody tr[data-id]:hover td { background: var(--fundo-2); }
+.tabela.extrato tr.previsto td { opacity: .6; }
+.tabela.extrato tr.extrato-ini td { background: var(--fundo-2); }
+.tabela.extrato tr:not(.fim-dia) td { border-bottom-style: dashed; }
+@media (max-width: 520px) { .tabela.extrato th:nth-child(1), .tabela.extrato td:nth-child(1) { white-space: nowrap; font-size: .78rem; } .conta-selo { display: none; } }
+.conta-meio { display: block; }
+@media (min-width: 1100px) {
+  .conta-meio:not(.sem-grafico) { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 18px; align-items: start; }
+  .conta-meio:not(.sem-grafico) .conta-periodo { grid-template-columns: 1fr; gap: 10px; background: var(--fundo-2); border-radius: 12px; padding: 12px 14px; margin: 0; }
+}

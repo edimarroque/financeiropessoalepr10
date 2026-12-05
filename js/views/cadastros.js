@@ -20,6 +20,9 @@ export function render(el) {
   if (abaPedida) { sessionStorage.removeItem('abaCadastros'); aba = abaPedida; }
   const pedido = sessionStorage.getItem('abrirCartao');
   if (pedido) { sessionStorage.removeItem('abrirCartao'); aba = 'cartoes'; }
+  // v1.6.12: “🎨 Personalizar” da tela Contas abre o formulário da conta
+  const pedidoConta = sessionStorage.getItem('abrirConta');
+  if (pedidoConta) { sessionStorage.removeItem('abrirConta'); aba = 'contas'; }
   const vazio = !S.contas.length && !S.cartoes.length && !S.categorias.length;
   el.innerHTML = `
     <div class="topo-tela"><h1>Cadastros</h1>
@@ -43,7 +46,11 @@ export function render(el) {
     rerender();
   };
 
-  if (aba === 'contas') renderContas(cont, rerender);
+  if (aba === 'contas') {
+    renderContas(cont, rerender);
+    const c = pedidoConta && S.contas.find((x) => x.id === pedidoConta);
+    if (c) formConta(c, rerender);
+  }
   else if (aba === 'cartoes') {
     renderCartoes(cont, rerender);
     const c = pedido && S.cartoes.find((x) => x.id === pedido);

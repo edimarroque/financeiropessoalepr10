@@ -52,7 +52,7 @@ export function linhas(rotulos, series, { altura = 240, corte = null } = {}) {
   const marcas = [0, max * 0.25, max * 0.5, max * 0.75, max];
   const grade = marcas.map((v) => `<line x1="${pe}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="g-grade"/><text x="${pe - 6}" y="${y(v) + 4}" text-anchor="end" class="g-rot">${kfmt(v)}</text>`).join('');
   const cada = Math.max(1, Math.ceil(n / 10));
-  const rots = rotulos.map((r, i) => (i % cada === 0 || i === n - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="g-rot">${esc(r)}</text>` : '')).join('');
+  const rots = rotulos.map((r, i) => (i % cada === 0 || i === n - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === n - 1 && n > 1 ? 'end' : 'middle'}" class="g-rot">${esc(r)}</text>` : '')).join('');
   const caminho = (s, de, ate) => { const pts = []; for (let i = de; i <= ate; i++) if (s.valores[i] != null) pts.push(`${x(i)},${y(s.valores[i])}`); return pts.join(' '); };
   const c = corte == null ? n - 1 : Math.min(n - 1, corte);
   const desenho = series.map((s) => {
