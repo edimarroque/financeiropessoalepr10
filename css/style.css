@@ -732,3 +732,47 @@ main#tela { min-width: 0; }
   .conta-meio:not(.sem-grafico) { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 18px; align-items: start; }
   .conta-meio:not(.sem-grafico) .conta-periodo { grid-template-columns: 1fr; gap: 10px; background: var(--fundo-2); border-radius: 12px; padding: 12px 14px; margin: 0; }
 }
+
+/* v1.6.12.1: cada caixinha/investimento com 4 quadradinhos em R$ */
+.inv-lista { display: flex; flex-direction: column; gap: 12px; }
+.inv-card { border: 1px solid var(--borda); border-radius: 14px; padding: 12px 14px 14px; background: var(--cartao); }
+.inv-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.inv-nome { min-width: 0; }
+.inv-nome small { display: inline-block; margin-top: 2px; }
+.inv-cab .acoes-linha { flex-shrink: 0; display: flex; gap: 4px; }
+.inv-quad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.inv-quad .q { border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; background: var(--fundo-2); }
+.inv-quad .q small { font-size: .7rem; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; }
+.inv-quad .q b { font-size: 1.18rem; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inv-quad .q span em { font-style: normal; font-weight: 650; }
+.inv-quad .q span { font-size: .74rem; color: var(--suave); line-height: 1.35; }
+.inv-quad .q span b { font-size: inherit; color: var(--texto); }
+.inv-quad .q-col { background: color-mix(in srgb, #6366f1 8%, var(--cartao)); }
+.inv-quad .q-rend, .inv-quad .q-mes { background: color-mix(in srgb, #10b981 9%, var(--cartao)); }
+.inv-quad .q-hoje { background: color-mix(in srgb, #06b6d4 9%, var(--cartao)); }
+.inv-quad .q-hoje b:first-of-type { color: var(--texto); }
+.inv-quad b.suave { color: var(--suave); }
+.inv-card .meta-inv { margin-top: 10px; }
+.bloco-terceiros .inv-card { border-color: color-mix(in srgb, #f59e0b 30%, var(--borda)); }
+@media (max-width: 900px) { .inv-quad { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .inv-quad .q b { font-size: 1.05rem; } .inv-cab { flex-direction: column; } }
+
+/* v1.6.12.1: Onde estou perdendo dinheiro */
+.pill-vermelha { background: color-mix(in srgb, var(--vermelho) 12%, var(--cartao)); color: var(--vermelho); }
+.aviso-perdas { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--texto); background: color-mix(in srgb, var(--vermelho) 7%, var(--cartao));
+  border: 1px solid color-mix(in srgb, var(--vermelho) 22%, var(--borda)); border-radius: var(--raio); padding: 10px 14px; margin-bottom: 14px; }
+.aviso-perdas span { flex: 1; min-width: 0; }
+.aviso-perdas small { white-space: nowrap; color: var(--vermelho); font-weight: 650; }
+.grade-perdas { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 0 14px; align-items: start; }
+.lista-perdas { list-style: none; margin: 0; padding: 0; }
+.lista-perdas li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "nome valor botao" "data valor botao"; column-gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--borda); }
+.lista-perdas li:first-child { border-top: 0; }
+.lista-perdas .perda-nome { grid-area: nome; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto); padding: 0; }
+.lista-perdas li > small { grid-area: data; }
+.lista-perdas li > b { grid-area: valor; white-space: nowrap; }
+.lista-perdas li > button:last-child, .lista-perdas li > .btn-nec { grid-area: botao; }
+.btn-nec { white-space: nowrap; font-size: .74rem; }
+details[data-marcados] summary { cursor: pointer; }
+details[data-marcados] .lista-perdas { margin-top: 10px; }
+@media (max-width: 560px) { .grade-perdas { grid-template-columns: 1fr; } .lista-perdas li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nome valor" "data data" "botao botao"; } .lista-perdas li > .btn-nec, .lista-perdas li > button:last-child { justify-self: start; margin-top: 4px; } }
+.perdas-graf svg { max-height: 230px; width: 100%; }

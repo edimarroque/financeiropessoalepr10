@@ -86,7 +86,7 @@ with sync_playwright() as p:
     assert ter['terceiro'] is True and ter['terceiro_de'] == 'Maria (mãe)', ter
     sec = page.locator('[data-terceiros]')
     expect(sec).to_be_visible(); expect(sec).to_contain_text('De terceiros'); expect(sec).to_contain_text('Maria (mãe)')
-    expect(sec.locator('tr[data-inv]')).to_have_count(1)
+    expect(sec.locator('.inv-card')).to_have_count(1)
     # topo: só o meu (≈ 1.000 + rendimento), nunca os 3.000
     topo = page.locator('.resumo-linha').first.inner_text()
     aplicado_topo = page.locator('.resumo-linha').first.locator('div').nth(1).inner_text()
@@ -105,7 +105,7 @@ with sync_playwright() as p:
     db = page.evaluate('window.__db')
     assert not any('Caixinha da Maria' in (l.get('descricao') or '') for l in db['lancamentos']), 'aporte de terceiros virou despesa'
     # aporte no meu: continua marcado
-    page.locator('tr[data-inv]', has_text='Reserva Pessoal').locator('[data-aporte]').click()
+    page.locator('.inv-card', has_text='Reserva Pessoal').locator('[data-aporte]').click()
     expect(page.locator('.modal [name=lancar]')).to_be_checked(); page.keyboard.press('Escape'); page.wait_for_timeout(200)
 
     # patrimônio líquido não soma o dinheiro de terceiros
@@ -119,7 +119,7 @@ with sync_playwright() as p:
     hist_antes = {x['mes']: float(x['total']) for x in page.evaluate('window.__db')['patrimonio_mensal']}
     assert '2026-10' in hist_antes, hist_antes
     page.click('[data-aba=investimentos]')
-    page.locator('tr[data-inv]', has_text='Reserva Pessoal').locator('[data-editar]').click()
+    page.locator('.inv-card', has_text='Reserva Pessoal').locator('[data-editar]').click()
     m = page.locator('.modal').last
     m.locator('[name=terceiro]').check(); m.locator('[name=terceiroDe]').fill('Teste')
     m.get_by_role('button', name='Salvar').click(); page.wait_for_timeout(300)
@@ -131,7 +131,7 @@ with sync_playwright() as p:
     hist_dep = {x['mes']: float(x['total']) for x in page.evaluate('window.__db')['patrimonio_mensal']}
     assert hist_dep['2026-10'] < hist_antes['2026-10'] - 999, (hist_antes, hist_dep)
     assert hist_dep.get('2026-08') == hist_antes.get('2026-08'), 'agosto não tinha o cofrinho e não devia mudar'
-    expect(page.locator('[data-terceiros] tr[data-inv]')).to_have_count(2)
+    expect(page.locator('[data-terceiros] .inv-card')).to_have_count(2)
 
     # IA: dinheiro de terceiros vai separado e marcado como não sendo do usuário
     ctx = page.evaluate("""async () => { const st = await import('/js/state.js'); const m = await import('/js/contexto-ia.js');

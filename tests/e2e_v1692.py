@@ -71,8 +71,8 @@ with sync_playwright() as p:
     apl = float(db['investimentos'][0]['valor_aplicado'])
     assert abs(apl - (132.42 + 992.44 - 1139.28 + 680.34)) < 0.02 or apl >= 0, apl
 
-    linha = page.locator('tr[data-inv]').first
-    expect(linha).to_contain_text('(líquido)'); expect(linha).to_contain_text('bruto'); expect(linha).to_contain_text('imposto')
+    linha = page.locator('.inv-card').first
+    expect(linha).to_contain_text('líquido'); expect(linha).to_contain_text('já sem'); expect(linha).to_contain_text('imposto')
     # rendimento de hoje líquido < bruto
     r = page.evaluate("""async () => { const m = await import('/js/servicos/indices.js'); const { S } = await import('/js/state.js');
        const i = S.investimentos[0]; const a = m.calcularInv(i), b = m.calcularInv({ ...i, saldo_base: 'bruto' });

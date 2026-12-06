@@ -18,6 +18,7 @@ import * as assistente from './views/assistente.js';
 import * as integracoes from './views/integracoes.js';
 import * as relatorio from './views/relatorio.js';
 import * as importacoes from './views/importacoes.js';
+import * as perdas from './views/perdas.js';
 import { registrarPatrimonio } from './servicos/patrimonio.js';
 import { atualizarCotacao } from './servicos/cotacao.js';
 import { atualizarIndices } from './servicos/indices.js';
@@ -37,6 +38,7 @@ const ROTAS = {
   contas: { titulo: 'Contas', icone: '🏦', view: contas, grupo: 'principal' },
   cartoes: { titulo: 'Cartões', icone: '💳', view: cartoes, grupo: 'principal' },
   dashboards: { titulo: 'Dashboards', icone: '📊', view: dashboards, grupo: 'principal' },
+  perdas: { titulo: 'Onde perco dinheiro', icone: '🕳️', view: perdas, grupo: 'principal' },
   patrimonio: { titulo: 'Patrimônio', icone: '💎', view: patrimonio, grupo: 'principal' },
   assistente: { titulo: 'Assistente IA', icone: '🤖', view: assistente, grupo: 'principal' },
   importar: { titulo: 'Importar', icone: '📥', view: importar, grupo: 'gestao' },
@@ -153,7 +155,7 @@ window.addEventListener('perfil-mudou', () => { if (S.user) { montarCasca(); des
 function desenhar() {
   const r = rotaAtual();
   document.querySelectorAll('[data-rota]').forEach((a) => a.classList.toggle('ativa', (a.dataset.rota === 'importar' && r === 'importacoes') || a.dataset.rota === r ||
-    (a.dataset.rota === 'mais' && a.closest('.inferior') && ['importar', 'importacoes', 'cadastros', 'ajuda', 'novidades', 'mais', 'patrimonio', 'assistente', 'integracoes', 'relatorio'].includes(r))));
+    (a.dataset.rota === 'mais' && a.closest('.inferior') && ['importar', 'importacoes', 'perdas', 'cadastros', 'ajuda', 'novidades', 'mais', 'patrimonio', 'assistente', 'integracoes', 'relatorio'].includes(r))));
   if (r === 'novidades') document.querySelector('.ponto-novo')?.remove();
   const fab = document.querySelector('.fab');
   if (fab) fab.hidden = !COM_FAB.includes(r);

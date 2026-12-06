@@ -13,6 +13,8 @@ import { emReais, moedaFmt } from '../servicos/cotacao.js';
 import { modal, toast, comCarregando, numero } from '../ui.js';
 import * as db from '../db.js';
 import { recarregarCadastros, recarregarLancamentos } from '../state.js';
+import { perdidoNoPeriodo } from './perdas.js';
+import { TIPOS_PERDA } from '../perdas.js';
 
 function saudacao() {
   const h = new Date().getHours();
@@ -55,6 +57,8 @@ export function render(el) {
   const orc = orcamentoCategorias(S.lancs, S.categorias, ini, fim, S.mes ? 1 : 12);
   const estouradas = orc.filter((o) => o.nivel === 'estourou'), atencao = orc.filter((o) => o.nivel === 'atencao');
 
+  const perd = perdidoNoPeriodo();
+  const perdTipos = Object.keys(TIPOS_PERDA).map((t) => [t, perd.itens.filter((i) => i.tipo === t).reduce((s, i) => s + i.valor, 0)]).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
   el.innerHTML = `
     <div class="topo-tela">
       <div><p class="ola">${saudacao()}, <b>${esc(nomeUsuario())}</b> 👋</p><h1>${esc(rotuloPeriodo())}</h1></div>
@@ -74,6 +78,8 @@ export function render(el) {
       <div class="kpi kpi-saldo"><small>Saldo do período</small><b class="${r.saldo >= 0 ? 'pos' : 'neg'}">${brl(r.saldo)}</b><span>${r.receitas ? `guardou ${pct(Math.max(0, r.saldo) / r.receitas)} dos ganhos` : '—'}</span></div>
       <div class="kpi kpi-contas"><small>Saldo nas contas hoje</small><b class="${saldoHoje >= 0 ? '' : 'neg'}">${brl(saldoHoje)}</b><span>${contas.length - S.contas.filter((c) => c.ativo && c.fora_patrimonio).length} conta(s)${beneficiosHoje ? ` · 🍽️ + ${brl(beneficiosHoje)} em benefícios` : ''}</span></div>
     </section>
+
+    ${perd.total > 0 ? `<a class="aviso-perdas" href="#/perdas" data-perdas>🕳️ <span>Você perdeu <b>${brl(perd.total)}</b> neste período com ${perdTipos.slice(0, 3).map(([t, v]) => `${TIPOS_PERDA[t].nome.toLowerCase()} (${brl(v)})`).join(', ')}${perdTipos.length > 3 ? '…' : ''}.</span><small>ver onde →</small></a>` : ''}
 
     <div class="grade-painel">
       <section class="cartao-bloco">

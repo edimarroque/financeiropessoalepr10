@@ -288,3 +288,26 @@ export const TEXTO_SUSPEITA = {
   negativo: 'Rendimento negativo no período: confira se falta lançar um resgate ou se algum aporte está com a data errada.',
   alto: 'Rendeu mais que o dobro do índice no período: provavelmente falta lançar algum aporte (confira o extrato).',
 };
+
+/**
+ * v1.6.12.1: números de uma caixinha/investimento em R$, para os quadradinhos de cada aplicação.
+ * coloquei = depositado − retirado (resgates com o imposto incluído, como saem da caixinha);
+ * rendeu = tenho hoje − coloquei. r = calcularRendimento (null para investimento manual).
+ */
+export function numerosCaixinha(inv, hist, r, atual, hojeIso) {
+  let depositado = 0, retirado = 0;
+  const { movs } = separarHistorico((hist || []).filter((h) => h.investimento_id === inv.id));
+  if (r && movs.length) for (const m of movs) { if (m.sinal > 0) depositado += m.valor; else retirado += m.valor; }
+  else depositado = Number(inv.valor_aplicado || 0);
+  const coloquei = depositado - retirado, rendeu = atual - coloquei;
+  let mes = null, ano = null;
+  if (r) {
+    mes = r.rendMes;
+    const y = String(hojeIso).slice(0, 4);
+    ano = resumoMensal(r, inv.saldo_base === 'liquido').filter((m) => m.mes.startsWith(y)).reduce((s, m) => s + m.rendimento, 0);
+  }
+  const imp = r ? r.ir + r.iof : 0;
+  const seResgatar = r && inv.saldo_base !== 'liquido' && imp > 0.004 ? r.liquido : null;
+  return { depositado: r2(depositado), retirado: r2(retirado), coloquei: r2(coloquei), rendeu: r2(rendeu), pct: coloquei > 0.005 ? rendeu / coloquei : null,
+    mes: mes == null ? null : r2(mes), ano: ano == null ? null : r2(ano), tenho: r2(atual), seResgatar, imposto: r2(imp) };
+}

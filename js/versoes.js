@@ -1,6 +1,20 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.1', data: '2026-12-06', titulo: 'Caixinhas em R$ e “Onde estou perdendo dinheiro”',
+    novidades: [
+      '🐷 Patrimônio → Investimentos: cada caixinha/investimento virou um cartão com 4 quadradinhos em R$ — “Coloquei” (depositado − retirado, com os dois valores embaixo), “Rendeu” desde o início (% pequeno ao lado), “No mês · no ano” e “Tenho hoje”. Em RDB/CDB aparece também “se resgatar hoje recebo R$ …”, já com o IR. Vale também para “🤝 De terceiros”.',
+      '📊 O resumo do topo continua com os totais juntos; “Aplicado” virou “Coloquei” e usa o mesmo cálculo (ex.: Nubank B19 = R$ 10.251,44 − R$ 6.149,61 = R$ 4.101,83, e não mais o principal proporcional).',
+      '🕳️ Nova tela “Onde perco dinheiro” no menu lateral (no celular, em Mais): juros (limite da conta, rotativo, refinanciamento, mora), IOF, multas, tarifas, gastos duplicados (mesmo dia, valor e estabelecimento) e assinaturas cobradas 2× no mês — total do mês, do ano e gráfico mês a mês. Também mostra gastos acima do padrão (categoria 50% acima da média dos 3 meses anteriores) e a lista de assinaturas para revisar (esses dois não somam no “perdido”).',
+      '✅ Botão “É necessário para mim” em cada gasto apontado: para de alertar aquele gasto/estabelecimento. Lista “Marcados como necessários” no fim da tela, com “Desfazer”.',
+      '🏠 Painel: faixa “Você perdeu R$ … neste período com juros, IOF…” que abre a tela nova.',
+    ],
+    correcoes: [
+      'Investimentos: a coluna “Rend.” mostrava só %; agora o rendimento aparece em R$ com o % como detalhe.',
+      'Nenhum dado já gravado foi alterado (os “necessários” ficam nas suas preferências).',
+    ],
+  },
+  {
     versao: '1.6.12', data: '2026-12-05', titulo: 'Tela de Contas com extrato por conta',
     novidades: [
       '🏦 Nova tela Contas no menu lateral (entre Lançamentos e Cartões; no celular fica em Mais): uma caixa por conta bancária, no estilo de Cartões, com saldo de hoje, entradas, saídas e resultado do período escolhido no topo.',
@@ -322,9 +336,9 @@ export const VERSOES = [
 ];
 
 export const PROXIMAS = [
-  '⏭️ v1.6.9 (continuação): atualizar caixinha pelo Telegram ou print (Gemini, com prévia), Tesouro Direto e dólar PTAX da Nomad; página Investimentos separada com filtros, rendimento × CDI e “Onde está meu dinheiro”; rendimentos como receita; reconhecer aplicações nos extratos; Rico/XP pela B3, fundos/previdência por PDF e conferência de caixa mensal.',
+  '⏭️ v1.6.12.2: alerta de cheque especial no Telegram, atualização ao vivo (Realtime) e manual “Como usar” atualizado.',
   '⏭️ v1.6.11.1: checklist semanal de importações por conta/cartão/investimento (✅/⏳/⚠️ por semana, frequência por item, contador de pendentes e lembrete semanal no Telegram).',
-  '⏭️ v1.6.11.2: caixinhas com Depositado, Retirado, Líquido aplicado e Rendeu em R$; imposto certo em RDB/CDB reaplicado no vencimento e botão “Quanto posso sacar só do rendimento”.',
-  '⏭️ v1.6.12.1: painel “Onde estou perdendo dinheiro” (juros, IOF, tarifas, duplicados, assinaturas), botão “É necessário para mim”, alerta de cheque especial no Telegram e atualização ao vivo.',
+  '⏭️ v1.6.11.2: imposto certo em RDB/CDB reaplicado no vencimento e botão “Quanto posso sacar só do rendimento”.',
+  '⏭️ v1.7.1: Cartões melhor no desktop.',
   '💡 Continue anotando ideias no campo “Sugestões de melhorias” acima — cada item vira uma versão nova.',
 ];
