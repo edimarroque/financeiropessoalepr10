@@ -15,6 +15,13 @@ export const contaBeneficio = (c) => !!c && c.ativo && !!c.fora_patrimonio;
 
 export const saldoContaBRL = (c, ate = hoje()) => emReais(saldoConta(c, S.lancs, ate), c.moeda);
 
+/** v1.7.6: dinheiro parado em conta de corretora (ativa) = aguardando reinvestimento */
+export function aguardandoReinvestimento(ate = hoje()) {
+  const ultimaCompra = S.invOps.filter((o) => o.tipo === 'compra').map((o) => o.data).sort().pop() || null;
+  const contas = S.contas.filter((c) => c.ativo && c.tipo === 'corretora').map((c) => ({ conta: c, saldo: saldoContaBRL(c, ate) })).filter((x) => x.saldo > 0.004);
+  return { contas, total: arred(contas.reduce((s, x) => s + x.saldo, 0)), ultimaCompra };
+}
+
 /** Valor de um investimento numa data (pelo histórico; sem histórico, o valor atual se já existia) */
 export function valorInvEm(inv, ate = hoje()) {
   if (automatico(inv)) return valorAuto(inv, ate);

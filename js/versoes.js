@@ -1,6 +1,22 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.7.6', data: '2026-12-07', titulo: 'Carteira da B3 e conta Rico',
+    novidades: [
+      '📈 Importar → “Carteira B3 + Rico”: escolha de uma vez os Excel da Área do Investidor B3 (Movimentação, Negociação, Posição) e os extratos da Rico. O app confere tudo (quantidade de cada ativo = posição da B3, proventos Rico × B3 por data e ativo, saldo após cada movimento, períodos sem buraco) antes de liberar o botão “✅ Aprovar e gravar”. Nada é gravado sem a sua aprovação, e a tela mostra antes o que será criado.',
+      '🏦 Conta Rico (16694345) criada como corretora ativa, com extrato e saldo após cada movimento igual ao da Rico (R$ 2.978,96 em 04/12/2026). Nu Invest (892398), XP (3625499) e Modal ficam como contas encerradas/migradas: a TED de R$ 353,62 da XP zera a XP, e a sobra de R$ 24,00 da Nu Invest (proventos de 14/02/2025) vira saque, zerando a conta.',
+      '📒 Cada operação da B3 desde 2020 gravada uma por uma (compras, vendas, proventos, bonificações, frações, grupamentos, mudanças de código, Tesouro, portabilidade de 11 e 13/02/2025 como transferência entre corretoras). Compras na Nu Invest e na XP = “aporte na corretora”. Day trade da Modal fica só como histórico, fora do patrimônio.',
+      '💰 Proventos: os antigos ficam só em Patrimônio → Investimentos (nova seção “📈 Carteira B3” com quantidade por ativo, proventos por ano e todas as operações). Como receita (Rendimento de Investimentos) entram só a partir de agosto/2026, mês em que o app já tem os outros lançamentos.',
+      '💤 Dinheiro parado na Rico aparece como “aguardando reinvestimento” em Contas, em Patrimônio (Visão geral) e na Carteira B3.',
+      '🗂️ A importação entra no Histórico de importações (📈 B3) e pode ser desfeita por lá. Importar os mesmos arquivos de novo não duplica nada.',
+    ],
+    correcoes: [
+      'Tela Carteira B3 + Rico: lista de arquivos mais compacta no celular (uma linha curta por arquivo).',
+      'Lançamentos e Contas: saque para fora do app aparece como “saque (fora do app)” em vez de “?”.',
+      'Nenhum dado já gravado foi alterado: só contas, investimentos e lançamentos novos depois da sua aprovação.',
+    ],
+  },
+  {
     versao: '1.6.12.1', data: '2026-12-06', titulo: 'Caixinhas em R$ e “Onde estou perdendo dinheiro”',
     novidades: [
       '🐷 Patrimônio → Investimentos: cada caixinha/investimento virou um cartão com 4 quadradinhos em R$ — “Coloquei” (depositado − retirado, com os dois valores embaixo), “Rendeu” desde o início (% pequeno ao lado), “No mês · no ano” e “Tenho hoje”. Em RDB/CDB aparece também “se resgatar hoje recebo R$ …”, já com o IR. Vale também para “🤝 De terceiros”.',

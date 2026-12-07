@@ -811,3 +811,44 @@ alter table public.lotes_importacao
   add column if not exists conferencia_info jsonb;
 create index if not exists lotes_importacao_conta_idx on public.lotes_importacao(conta_id);
 create index if not exists lotes_importacao_cartao_idx on public.lotes_importacao(cartao_id);
+
+-- ---------------------------------------------------------------------
+-- v1.7.6: carteira B3 + Rico — operações uma a uma e contas de corretora
+-- ---------------------------------------------------------------------
+alter table public.contas
+  add column if not exists tipo       text not null default 'banco',   -- 'banco' | 'corretora'
+  add column if not exists numero     text,
+  add column if not exists observacao text;
+create table if not exists public.investimentos_operacoes (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  data            date not null,
+  tipo            text not null,          -- compra, venda, provento, evento, portabilidade, daytrade
+  subtipo         text not null default '',
+  ticker          text not null,
+  classe          text not null,          -- acao, fii, tesouro, futuro
+  qtd             numeric(20,6) not null default 0,
+  preco           numeric(16,6),
+  valor           numeric(14,2),
+  qtd_depois      numeric(20,6),
+  corretora       text not null,          -- rico, xp, nuinvest, modal
+  de_corretora    text,
+  conta_id        uuid references public.contas(id) on delete set null,
+  investimento_id uuid references public.investimentos(id) on delete set null,
+  no_patrimonio   boolean not null default true,
+  descricao       text not null default '',
+  lote_id         uuid references public.lotes_importacao(id) on delete cascade,
+  chave_dedup     text not null,
+  created_at      timestamptz not null default now()
+);
+create unique index if not exists inv_ops_dedup_idx on public.investimentos_operacoes (user_id, chave_dedup);
+create index if not exists inv_ops_user_data_idx on public.investimentos_operacoes (user_id, data);
+create index if not exists inv_ops_conta_idx on public.investimentos_operacoes (conta_id);
+create index if not exists inv_ops_inv_idx on public.investimentos_operacoes (investimento_id);
+create index if not exists inv_ops_lote_idx on public.investimentos_operacoes (lote_id);
+alter table public.investimentos_operacoes enable row level security;
+drop policy if exists investimentos_operacoes_dono on public.investimentos_operacoes;
+create policy investimentos_operacoes_dono on public.investimentos_operacoes for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.investimentos_operacoes to authenticated;
+revoke all on public.investimentos_operacoes from anon, public;

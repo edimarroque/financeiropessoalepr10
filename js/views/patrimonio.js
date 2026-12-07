@@ -4,7 +4,7 @@ import { S, recarregarExtras, recarregarLancamentos, nomeCategoria } from '../st
 import { hoje, fmtData, arred, somarMeses, progressoMeta, mesesParaQuitar, projecaoSaldo, nomeMes, partes, MESES_CURTOS, montar, mesDe } from '../calc.js';
 import { esc, brl, pct, numero, modal, toast, confirmar, comCarregando, barra } from '../ui.js';
 import { barras, rosca, linhas, PALETA } from '../components/graficos.js';
-import { composicao, saldoContaBRL, contaNoPatrimonio, registrarPatrimonio, valorInvEm, meuInv, ajusteTerceiro, gravarAjusteTerceiro } from '../servicos/patrimonio.js';
+import { aguardandoReinvestimento, composicao, saldoContaBRL, contaNoPatrimonio, registrarPatrimonio, valorInvEm, meuInv, ajusteTerceiro, gravarAjusteTerceiro } from '../servicos/patrimonio.js';
 import { automatico, calcularInv, atualizarIndices, ultimosIndices, mapasIndices } from '../servicos/indices.js';
 import { descreverRegra, NOMES_INDEXADOR, TEXTO_SUSPEITA, resumoMensal, taxaAnual, projetar, lerAportesColados, lerPeriodos, textoPeriodos, numerosCaixinha } from '../rendimento.js';
 import { emReais, moedaFmt, cotacaoUSD } from '../servicos/cotacao.js';
@@ -54,7 +54,7 @@ function visao(el) {
   el.innerHTML = `
     <section class="kpis">
       <div class="kpi kpi-saldo"><small>Patrimônio líquido</small><b class="${c.total >= 0 ? '' : 'neg'}">${brl(c.total)}</b><span>${varMes === null ? 'primeiro registro' : `${varMes >= 0 ? '▲' : '▼'} ${brl(Math.abs(varMes))} vs. mês anterior`}</span></div>
-      <div class="kpi kpi-contas"><small>Em contas</small><b>${brl(c.contas)}</b><span>${S.contas.filter(contaNoPatrimonio).length} conta(s)${c.beneficios ? ` · 🍽️ ${brl(c.beneficios)} em benefícios (fora)` : ''}</span></div>
+      <div class="kpi kpi-contas"><small>Em contas</small><b>${brl(c.contas)}</b><span>${S.contas.filter(contaNoPatrimonio).length} conta(s)${c.beneficios ? ` · 🍽️ ${brl(c.beneficios)} em benefícios (fora)` : ''}${(() => { const a = aguardandoReinvestimento(); return a.total ? ` · <span data-aguardando title="Saldo parado em corretora${a.ultimaCompra ? ` — última compra em ${fmtData(a.ultimaCompra)}` : ''}">💤 ${brl(a.total)} aguardando reinvestimento (${a.contas.map((x) => esc(x.conta.nome)).join(', ')})</span>` : ''; })()}</span></div>
       <div class="kpi kpi-rec"><small>Investido</small><b>${brl(c.investimentos)}</b><span>${S.investimentos.filter((x) => x.ativo && meuInv(x)).length} aplicação(ões)</span></div>
       <div class="kpi kpi-desp"><small>Dívidas</small><b class="${c.dividas ? 'neg' : ''}">${brl(c.dividas)}</b><span>${c.aReceber ? `a receber ${brl(c.aReceber)}` : 'em aberto'}</span></div>
     </section>
@@ -218,6 +218,38 @@ function textoIR(i, r) {
     : `<br><small class="dica-ir">imposto se resgatar: ${brl(imp)}${aliq}</small>`;
 }
 
+// v1.7.6: carteira da B3 (operações uma a uma, quantidades, proventos por ano e dinheiro aguardando reinvestimento)
+const CORR = { rico: 'Rico', xp: 'XP', nuinvest: 'Nu Invest', modal: 'Modal' };
+const CL_B3 = { acao: 'Ação', fii: 'FII', tesouro: 'Tesouro', futuro: 'Futuro' };
+const qtdFmt = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 6 });
+function carteiraB3HTML() {
+  const ops = S.invOps; if (!ops.length) return '';
+  const prov = ops.filter((o) => o.tipo === 'provento');
+  const porAno = {}; for (const o of prov) { const a = o.data.slice(0, 4); porAno[a] = arred((porAno[a] || 0) + Number(o.valor || 0)); }
+  const ult = {}; for (const o of [...ops].sort((a, b) => a.data.localeCompare(b.data))) if (o.qtd_depois != null && o.classe !== 'futuro') ult[o.ticker] = o;
+  const provT = {}; for (const o of prov) provT[o.ticker] = arred((provT[o.ticker] || 0) + Number(o.valor || 0));
+  const ativos = Object.values(ult).filter((o) => Number(o.qtd_depois) > 1e-6).sort((a, b) => a.classe.localeCompare(b.classe) || a.ticker.localeCompare(b.ticker));
+  const ag = aguardandoReinvestimento();
+  const dt = ops.filter((o) => o.tipo === 'daytrade');
+  return `<section class="cartao-bloco" data-carteira-b3><div class="cab-lista"><h2>📈 Carteira B3</h2><span class="pill">${ops.length} operações desde ${fmtData(ops.map((o) => o.data).sort()[0])}</span></div>
+    <div class="resumo-linha">
+      <div><small>Proventos recebidos</small><b class="pos">${brl(Object.values(porAno).reduce((a, b) => a + b, 0))}</b><span class="dica">${Object.entries(porAno).map(([a, v]) => `${a}: ${brl(v)}`).join(' · ')}</span></div>
+      ${ag.total ? `<div data-aguardando><small>💤 Aguardando reinvestimento</small><b>${brl(ag.total)}</b><span class="dica">${ag.contas.map((x) => esc(x.conta.nome)).join(', ')}${ag.ultimaCompra ? ` · última compra ${fmtData(ag.ultimaCompra)}` : ''}</span></div>` : ''}
+      <div><small>Ativos na carteira</small><b>${ativos.length}</b><span class="dica">quantidade pelos movimentos da B3</span></div>
+    </div>
+    <p class="dica">Proventos antigos ficam só aqui; como receita (Rendimento de Investimentos) entram apenas a partir do mês em que o app já tem os outros lançamentos.${dt.length ? ` Day trade na Modal (${fmtData(dt[0].data)}, ${dt.length} ordens): só histórico, fora do patrimônio.` : ''}</p>
+    <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Ativo</th><th>Classe</th><th class="num">Quantidade</th><th class="num">Proventos</th><th>Última operação</th></tr></thead><tbody>
+      ${ativos.map((o) => `<tr><td><b>${esc(o.ticker)}</b></td><td>${CL_B3[o.classe] || esc(o.classe)}</td><td class="num">${qtdFmt(o.qtd_depois)}</td><td class="num">${provT[o.ticker] ? brl(provT[o.ticker]) : '—'}</td><td><small>${fmtData(o.data)}</small></td></tr>`).join('')}
+    </tbody></table></div>
+    <details data-b3-ops><summary class="dica">Ver todas as operações (${ops.length})</summary><div data-b3-ops-corpo></div></details></section>`;
+}
+function operacoesB3HTML() {
+  const ops = [...S.invOps].sort((a, b) => b.data.localeCompare(a.data));
+  return `<div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Data</th><th>Operação</th><th class="num">Qtd.</th><th class="num">Valor</th><th>Corretora</th></tr></thead><tbody>
+    ${ops.map((o) => `<tr class="${o.no_patrimonio ? '' : 'suave'}"><td>${fmtData(o.data)}</td><td>${esc(o.descricao)}</td><td class="num">${Number(o.qtd) ? qtdFmt(o.qtd) : ''}</td><td class="num">${o.valor != null ? brl(o.valor) : '—'}</td><td>${esc(CORR[o.corretora] || o.corretora)}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+
 function investimentos(el, rerender) {
   const ativos = S.investimentos.filter((i) => i.ativo);
   const meus = ativos.filter(meuInv), deles = ativos.filter((i) => !meuInv(i));
@@ -270,7 +302,10 @@ function investimentos(el, rerender) {
       <p class="dica">Dinheiro de outras pessoas guardado com você: calcula igual (CDI, IR, dia a dia, saldo real), mas não entra no seu patrimônio.</p>
       <div class="resumo-linha"><div><small>Total de terceiros</small><b>${brl(tD)}</b></div><div><small>Coloquei</small><b>${brl(aD)}</b></div><div><small>Rendimento</small><b class="${gD >= 0 ? 'pos' : 'neg'}">${brl(gD)}</b></div>${deles.some((i) => calc.has(i.id)) ? `<div><small>Hoje</small><b class="${hD >= 0 ? 'pos' : 'neg'}">${sinalBrl(hD)}</b></div>` : ''}</div>
       ${tabela(deles)}</section>` : ''}
+    ${carteiraB3HTML()}
     ${S.investimentos.some((i) => !i.ativo) ? `<details><summary class="dica">Encerrados (${S.investimentos.filter((i) => !i.ativo).length})</summary>${S.investimentos.filter((i) => !i.ativo).map((i) => `<p>${esc(i.nome)} <button class="btn-link" data-editar="${i.id}">editar</button></p>`).join('')}</details>` : ''}`;
+  const ops = el.querySelector('[data-b3-ops]');
+  if (ops) ops.ontoggle = () => { if (ops.open && !ops.dataset.ok) { ops.dataset.ok = '1'; ops.querySelector('[data-b3-ops-corpo]').innerHTML = operacoesB3HTML(); } };
   el.querySelector('[data-novo]').onclick = () => formInvest(null, rerender);
   el.querySelector('[data-cofrinho]').onclick = () => formInvest(null, rerender, true);
   const achar = (id) => S.investimentos.find((i) => i.id === id);

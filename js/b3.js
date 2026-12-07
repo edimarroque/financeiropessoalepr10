@@ -278,6 +278,7 @@ export function montarCarteira({ mov = [], neg = [] }) {
       } else if (o.subtipo === 'resgate' && o.classe === 'tesouro') qtd[t] = (qtd[t] || 0) - o.qtd;
     }
     qtd[t] = r6(qtd[t] || 0);
+    o.qtdDepois = qtd[t];
   }
   for (const t of Object.keys(qtd)) if (Math.abs(qtd[t]) < 1e-6) delete qtd[t];
   return { operacoes: lista.filter((o) => !o.ignorar), quantidades: qtd };
@@ -375,3 +376,132 @@ export function resumoGravacao({ carteira, rico }) {
     movimentosRico: rico ? rico.linhas.length : 0,
   };
 }
+
+// ---------------------------------------------------------------------
+// v1.7.6 parte 2 — plano do que será gravado (puro: a tela resolve os ids)
+// ---------------------------------------------------------------------
+/** Investimentos da carteira (um por classe) */
+export const INV_B3 = {
+  acoes: { nome: 'Rico · Ações', classe: 'renda_variavel', subtipo: 'Ações', instituicao: 'Rico', liquidez: 'D+2' },
+  fiis: { nome: 'Rico · FIIs', classe: 'renda_variavel', subtipo: 'FII', instituicao: 'Rico', liquidez: 'D+2' },
+  tesouro: { nome: 'Rico · Tesouro Direto', classe: 'renda_fixa', subtipo: 'Tesouro Direto', instituicao: 'Rico', liquidez: 'D+1' },
+};
+export const invDaClasse = (c) => ({ acao: 'acoes', fii: 'fiis', tesouro: 'tesouro' }[c] || null);
+const NOME_PROV = { rendimento: 'Rendimento', dividendo: 'Dividendo', jcp: 'JCP', restituicao: 'Restituição de capital' };
+const NOME_EVENTO = { bonificacao: 'Bonificação', fracao: 'Fração retirada', venda_fracao: 'Venda de frações (leilão)', grupamento: 'Grupamento', atualizacao: 'Mudança de código', resgate: 'Resgate', amortizacao: 'Amortização' };
+
+/** Texto de uma operação da B3 (para a lista da página Investimentos) */
+export function descricaoOperacao(o) {
+  const corr = CONTAS_CORRETORA[o.corretora]?.nome || o.corretora;
+  if (o.tipo === 'compra') return o.corretora === 'rico' ? `Compra ${o.ticker}` : `Compra ${o.ticker} (aporte na corretora ${corr})`;
+  if (o.tipo === 'venda') return `Venda ${o.ticker}`;
+  if (o.tipo === 'provento') return `${NOME_PROV[o.subtipo] || 'Provento'} ${o.ticker}${o.corretora !== 'rico' ? ` (na ${corr})` : ''}`;
+  if (o.tipo === 'portabilidade') return `Portabilidade ${o.ticker}: ${CONTAS_CORRETORA[o.de]?.nome || o.de || '?'} → Rico (transferência entre corretoras)`;
+  if (o.tipo === 'daytrade') return `Day trade ${o.ticker} (${o.subtipo}) — histórico, fora do patrimônio`;
+  if (o.tipo === 'evento') return `${NOME_EVENTO[o.subtipo] || o.subtipo} ${o.ticker}${o.de ? ` (era ${o.de})` : ''}`;
+  return `${o.subtipo || o.tipo} ${o.ticker}`;
+}
+
+const contaDoNumero = (num) => Object.keys(CONTAS_CORRETORA).find((k) => CONTAS_CORRETORA[k].numero && CONTAS_CORRETORA[k].numero === String(num)) || null;
+
+/** Texto de uma linha do extrato da Rico */
+function descricaoRico(l) {
+  const t = l.ticker || '';
+  if (l.tipo === 'provento') return `${NOME_PROV[l.subtipo] || 'Provento'} ${t}`.trim();
+  if (l.tipo === 'venda_fracao') return `Venda de frações ${t}`.trim();
+  if (l.tipo === 'ir') return l.subtipo === 'amortizacao' ? 'IR retido — amortização do Tesouro' : 'IR retido — resgate do Tesouro';
+  if (l.tipo === 'amortizacao') return 'Amortização — Tesouro Direto';
+  if (l.tipo === 'resgate_tesouro') return 'Resgate — Tesouro Direto (valor bruto)';
+  if (l.tipo === 'resgate') return `Resgate ${t}`.trim();
+  if (l.tipo === 'transferencia_entrada') { const c = contaDoNumero(l.origemConta); return c ? `TED da ${CONTAS_CORRETORA[c].nome} (saldo na portabilidade)` : 'TED recebida'; }
+  return l.texto;
+}
+const invDaLinhaRico = (l) => {
+  if (['ir', 'amortizacao', 'resgate_tesouro'].includes(l.tipo)) return 'tesouro';
+  return l.ticker ? invDaClasse(classeDe(l.ticker)) : null;
+};
+
+/**
+ * Tudo o que será gravado, com referências simbólicas: conta 'rico'|'xp'|'nuinvest'|'modal', inv 'acoes'|'fiis'|'tesouro',
+ * categoria 'rendimento'. inicioApp = 1º dia do mês em que o app já tem os outros lançamentos ('AAAA-MM-01').
+ * chavesLanc / chavesOps = chaves já gravadas (não duplica ao importar de novo).
+ */
+export function planoGravacao({ carteira, posicoes = [], rico, inicioApp, chavesLanc = new Set(), chavesOps = new Set() }) {
+  const ops = carteira.operacoes;
+  const lancs = [];
+  const add = (l) => lancs.push({ origem: 'b3', metodo: 'Corretora', ...l });
+  // 1) Extrato da Rico: uma linha = um lançamento (saldo após cada movimento igual ao banco)
+  const tedPorConta = {};
+  for (const l of rico?.linhas || []) {
+    const base = { data_movimento: l.data, data_pagamento: l.data, valor: r2(Math.abs(l.valor)), descricao: descricaoRico(l), descricao_original: l.texto,
+      chave_dedup: `rico:${l.data}|${l.valor}|${l.saldo}|${l.texto}`, inv: invDaLinhaRico(l) };
+    if (!base.valor) continue;
+    if (l.tipo === 'provento' && l.data >= inicioApp) add({ ...base, tipo: 'entrada', conta: 'rico', categoria: 'rendimento', situacao: 'recebido' });
+    else if (l.tipo === 'transferencia_entrada') {
+      const c = contaDoNumero(l.origemConta);
+      if (c) tedPorConta[c] = r2((tedPorConta[c] || 0) + base.valor);
+      add({ ...base, inv: null, tipo: 'transferencia', conta: c, destino: 'rico', situacao: 'pago' });
+    } else if (l.valor > 0) add({ ...base, tipo: 'transferencia', conta: null, destino: 'rico', situacao: 'pago' });
+    else add({ ...base, tipo: 'transferencia', conta: 'rico', destino: null, situacao: 'pago' });
+  }
+  // 2) Sobra da Nu Invest: proventos que caíram lá depois da portabilidade → saque zerando a conta
+  // (decisão do Edimar: só os de 14/02/2025 = R$ 24,00; o R$ 0,01 de 07/03/2025 é arredondamento e fica só na página Investimentos)
+  const sobra = ops.filter((o) => o.tipo === 'provento' && o.corretora === 'nuinvest' && o.data === ACEITAS[0].chave);
+  const vistos = {};
+  for (const o of sobra) {
+    const k = `b3nu:${o.data}|${o.ticker}|${o.valor}`; vistos[k] = (vistos[k] || 0) + 1;
+    add({ data_movimento: o.data, data_pagamento: o.data, valor: r2(o.valor), descricao: `${NOME_PROV[o.subtipo] || 'Provento'} ${o.ticker} (caiu na Nu Invest durante a portabilidade)`,
+      descricao_original: descricaoOperacao(o), chave_dedup: `${k}#${vistos[k]}`, inv: invDaClasse(o.classe), tipo: 'transferencia', conta: null, destino: 'nuinvest', situacao: 'pago' });
+  }
+  const totSobra = r2(sobra.reduce((s, o) => s + o.valor, 0));
+  if (totSobra > 0) {
+    const d = sobra.map((o) => o.data).sort().pop();
+    add({ data_movimento: d, data_pagamento: d, valor: totSobra, descricao: `Saque da sobra da Nu Invest (proventos de ${d.split('-').reverse().join('/')}) — conta zerada`,
+      descricao_original: 'Saque da sobra da Nu Invest', chave_dedup: `b3nu:saque:${d}|${totSobra}`, inv: null, tipo: 'transferencia', conta: 'nuinvest', destino: null, situacao: 'pago' });
+  }
+  // 3) Operações da B3, uma por uma
+  const cont = {}; const operacoes = [];
+  for (const o of ops) {
+    const base = `b3op:${o.data}|${o.tipo}|${o.subtipo || ''}|${o.ticker}|${o.qtd}|${o.valor ?? ''}|${o.corretora}|${o.de || ''}`;
+    cont[base] = (cont[base] || 0) + 1;
+    operacoes.push({ data: o.data, tipo: o.tipo, subtipo: o.subtipo || '', ticker: o.ticker, classe: o.classe, qtd: o.qtd || 0, preco: o.preco ?? null,
+      valor: o.valor ?? null, qtd_depois: o.qtdDepois ?? null, corretora: o.corretora, de_corretora: o.de || null, conta: CONTAS_CORRETORA[o.corretora] ? o.corretora : null,
+      inv: invDaClasse(o.classe), no_patrimonio: o.tipo !== 'daytrade', descricao: descricaoOperacao(o), chave_dedup: `${base}#${cont[base]}` });
+  }
+  // 4) Contas (Rico ativa; antigas encerradas/migradas)
+  const dt = ops.find((o) => o.tipo === 'daytrade');
+  const contas = {
+    rico: { saldo_inicial: rico ? rico.saldoInicial : 0, data_saldo: rico?.periodos[0]?.de || DATA_PORTABILIDADE, ativo: true },
+    xp: { saldo_inicial: tedPorConta.xp || 0, data_saldo: DATA_PORTABILIDADE, ativo: false },
+    nuinvest: { saldo_inicial: tedPorConta.nuinvest || 0, data_saldo: DATA_PORTABILIDADE, ativo: false },
+    modal: { saldo_inicial: 0, data_saldo: dt?.data || '2020-08-01', ativo: false },
+  };
+  for (const [k, c] of Object.entries(contas)) {
+    const d = CONTAS_CORRETORA[k];
+    Object.assign(c, { nome: d.nome, tipo: 'corretora', numero: d.numero || null, observacao: d.obs + (k === 'xp' && c.saldo_inicial ? ` · saldo em dinheiro de R$ ${c.saldo_inicial.toFixed(2).replace('.', ',')} enviado à Rico por TED` : '') + (k === 'nuinvest' && totSobra ? ` · sobra de R$ ${totSobra.toFixed(2).replace('.', ',')} sacada` : ''), icone: '📈', cor: k === 'rico' ? '#ff6b00' : '#64748b' });
+  }
+  // 5) Investimentos (um por classe): valor da posição mais recente e custo líquido aproximado
+  const ordem = [...posicoes].sort((a, b) => a.ano - b.ano);
+  const ultima = ordem[ordem.length - 1] || null;
+  const dataPos = (p) => (rico?.dataFinal && p.ano === Number(rico.dataFinal.slice(0, 4)) ? rico.dataFinal : `${p.ano}-12-31`);
+  const totalCl = (p, k) => (k === 'acoes' ? p.totais.acoes : k === 'fiis' ? p.totais.fiis : p.totais.tesouro);
+  const aplicado = {};
+  for (const o of ops) {
+    const k = invDaClasse(o.classe); if (!k || o.valor == null) continue;
+    const s = o.tipo === 'compra' ? 1 : o.tipo === 'venda' || (o.tipo === 'evento' && ['resgate', 'amortizacao', 'venda_fracao'].includes(o.subtipo)) ? -1 : 0;
+    aplicado[k] = r2((aplicado[k] || 0) + s * o.valor);
+  }
+  const investimentos = Object.fromEntries(Object.entries(INV_B3).map(([k, d]) => [k, { ...d, valor_aplicado: Math.max(0, aplicado[k] || 0),
+    valor_atual: ultima ? totalCl(ultima, k) : 0, atualizado_em: ultima ? dataPos(ultima) : null, ativo: true }]));
+  const historico = [];
+  for (const p of ordem) for (const k of Object.keys(INV_B3)) { const v = totalCl(p, k); if (v > 0) historico.push({ inv: k, data: dataPos(p), valor_atual: v, aporte: 0, tipo: 'saldo' }); }
+
+  const novosLanc = lancs.filter((l) => !chavesLanc.has(l.chave_dedup));
+  const novasOps = operacoes.filter((o) => !chavesOps.has(o.chave_dedup));
+  return { lancamentos: novosLanc, operacoes: novasOps, contas, investimentos, historico, inicioApp,
+    totais: { lancamentos: lancs.length, operacoes: operacoes.length, jaGravadosLanc: lancs.length - novosLanc.length, jaGravadasOps: operacoes.length - novasOps.length,
+      receitas: r2(novosLanc.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0)), nReceitas: novosLanc.filter((l) => l.tipo === 'entrada').length, sobraNuInvest: totSobra } };
+}
+
+/** Dinheiro parado na corretora: saldo da conta e data da última compra */
+export function ultimaCompra(ops = []) { return ops.filter((o) => o.tipo === 'compra').map((o) => o.data).sort().pop() || null; }

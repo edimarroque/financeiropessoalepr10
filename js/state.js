@@ -12,7 +12,7 @@ export const S = {
   recorrentes: [],
   regras: [],
   integracao: null,
-  metas: [], metasMov: [], investimentos: [], invHist: [], indices: [], dividas: [], dividasPag: [], patrimonio: [],
+  metas: [], metasMov: [], investimentos: [], invHist: [], invOps: [], indices: [], dividas: [], dividasPag: [], patrimonio: [],
   ano: Number(hoje().slice(0, 4)),   // período selecionado (compartilhado entre telas)
   mes: Number(hoje().slice(5, 7)),   // 1..12, ou 0 = ano todo
   perfil: null,
@@ -46,14 +46,14 @@ export async function recarregarPerfil() {
 async function listarOpcional(t, ordem) { try { return await db.listar(t, ordem); } catch (e) { console.warn(t, e.message); return []; } }
 
 export async function recarregarExtras() {
-  const [recorrentes, regras, metas, metasMov, investimentos, invHist, dividas, dividasPag, patrimonio, indices] = await Promise.all([
+  const [recorrentes, regras, metas, metasMov, investimentos, invHist, dividas, dividasPag, patrimonio, indices, invOps] = await Promise.all([
     listarOpcional('recorrentes', 'descricao'), listarOpcional('regras_categoria', 'contem'),
     listarOpcional('metas', 'created_at'), listarOpcional('metas_movimentos', 'data'),
     listarOpcional('investimentos', 'nome'), listarOpcional('investimentos_historico', 'data'),
     listarOpcional('dividas', 'created_at'), listarOpcional('dividas_pagamentos', 'data'), listarOpcional('patrimonio_mensal', 'mes'),
-    listarOpcional('indices_bcb', 'data'),
+    listarOpcional('indices_bcb', 'data'), listarOpcional('investimentos_operacoes', 'data'),
   ]);
-  Object.assign(S, { recorrentes, regras, metas, metasMov, investimentos, invHist, dividas, dividasPag, patrimonio, indices });
+  Object.assign(S, { recorrentes, regras, metas, metasMov, investimentos, invHist, dividas, dividasPag, patrimonio, indices, invOps });
   await recarregarIntegracao();
 }
 

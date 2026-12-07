@@ -78,11 +78,11 @@ def run(page, shots):
     page.click('[data-drive-ver]')
     expect(page.locator('[data-codigo]')).to_contain_text(f"const TOKEN = '{token}'")
     page.fill('[data-drive-form] [name=url]', 'https://script.google.com/macros/s/ABC123/exec')
-    page.click('[data-drive-form] button')
+    # o mock do servidor não grava: simula o que a rota faria ANTES de o app recarregar a integração (evita corrida)
+    page.evaluate("window.__db.integracoes.length ? Object.assign(window.__db.integracoes[0], {drive_url:'https://script.google.com/macros/s/ABC123/exec', drive_token:'t'}) : window.__db.integracoes.push({user_id:'user-1', drive_url:'https://script.google.com/macros/s/ABC123/exec', drive_token:'t'})")
+    page.click('[data-drive-form] button'); page.wait_for_timeout(800)
     cfg = [p for p in pedidos if p[0] == 'drive' and p[1].get('acao') == 'configurar'][-1][1]
     assert cfg['token'] == token and cfg['url'].endswith('/exec')
-    # o mock do servidor não grava: simula o que a rota faria
-    page.evaluate("window.__db.integracoes.length ? Object.assign(window.__db.integracoes[0], {drive_url:'https://script.google.com/macros/s/ABC123/exec', drive_token:'t'}) : window.__db.integracoes.push({user_id:'user-1', drive_url:'https://script.google.com/macros/s/ABC123/exec', drive_token:'t'})")
     page.locator('[data-op=backup_semanal]').uncheck(); page.wait_for_timeout(200)
     assert page.evaluate("window.__db.integracoes[0].backup_semanal") is False
     page.screenshot(path=f'{shots}_integracoes.png', full_page=True)

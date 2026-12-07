@@ -15,6 +15,7 @@ export function tipoDoLote(lote, lancs = []) {
   if (lote.origem === 'extrato_pdf') return 'extrato';
   if (lote.origem === 'print') return 'print';
   if (lote.origem === 'planilha') return 'planilha';
+  if (lote.origem === 'b3') return 'b3';
   if (lote.cartao_id) return 'fatura';
   if (lote.conta_id) return 'extrato';
   return lancs.some((l) => l.cartao_id && l.tipo !== 'pagamento_fatura') ? 'fatura' : 'extrato';

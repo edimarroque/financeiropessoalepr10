@@ -9,6 +9,7 @@ import { linhas as grafLinhas } from '../components/graficos.js';
 import { emReais, moedaFmt } from '../servicos/cotacao.js';
 import { abrirFormLancamento } from './form-lancamento.js';
 import { conferirSaldo } from './painel.js';
+import { aguardandoReinvestimento } from '../servicos/patrimonio.js';
 
 const extratoAberto = new Set();     // contas com o extrato expandido
 const filtro = {};                    // conta id -> { de, ate, texto, so: '' | 'entradas' | 'saidas' }
@@ -16,6 +17,7 @@ let mostrarInativas = false;
 
 function contraparte(conta, l) {
   if (l.tipo === 'transferencia' && l.investimento_id) return textoInvestimento(l, contaPorId, S.investimentos);
+  if (l.tipo === 'transferencia' && l.conta_id === conta.id && !l.conta_destino_id) return '→ saque (fora do app)';
   if (l.tipo === 'transferencia') return l.conta_id === conta.id ? `→ 🏦 ${contaPorId(l.conta_destino_id)?.nome || '?'}` : `← 🏦 ${contaPorId(l.conta_id)?.nome || '?'}`;
   if (l.tipo === 'pagamento_fatura') return `→ 💳 ${cartaoPorId(l.cartao_id)?.nome || 'cartão'}`;
   return nomeCategoria(l.categoria_id) || (l.tipo === 'entrada' ? 'Receita' : 'Despesa');
@@ -54,6 +56,9 @@ function blocoConta(c) {
       <div class="cc-info">
         <h2>${esc(c.nome)}${c.moeda === 'USD' ? ' <span class="moeda-tag">US$</span>' : ''}${c.fora_patrimonio ? ' <span class="pill" title="Não entra no patrimônio">🍽️ benefício</span>' : ''}${c.ativo ? '' : ' <span class="pill">inativa</span>'}</h2>
         <small class="dica">${conf}</small>
+        ${c.tipo === 'corretora' ? `<small class="dica conta-corretora">📈 Corretora${c.numero ? ` · conta ${esc(c.numero)}` : ''}${c.observacao ? ` · ${esc(c.observacao)}` : ''}${c.ativo ? '' : ' · <b>encerrada/migrada</b>'}</small>` : ''}
+        ${(() => { const a = c.tipo === 'corretora' && c.ativo ? aguardandoReinvestimento().contas.find((x) => x.conta.id === c.id) : null;
+          return a ? `<p class="aguardando" data-aguardando>💤 <b>${m(a.saldo)}</b> aguardando reinvestimento<small>${aguardandoReinvestimento().ultimaCompra ? ` · última compra em ${fmtData(aguardandoReinvestimento().ultimaCompra)}` : ''}</small></p>` : ''; })()}
         <div class="cc-numeros">
           <div><small>Saldo hoje</small><b class="${saldoHoje >= 0 ? '' : 'neg'}">${m(saldoHoje)}</b>${c.moeda === 'USD' ? `<small>≈ ${brl(emReais(saldoHoje, 'USD'))}</small>` : ''}</div>
           <div><small>Entradas</small><b class="pos">+${m(ext.entradas)}</b></div>
@@ -126,11 +131,11 @@ export function render(el) {
   const total = noPatr.reduce((s, c) => s + emReais(saldoConta(c, S.lancs, hoje()), c.moeda), 0);
   el.innerHTML = `<div class="topo-tela"><h1>Contas</h1>${periodoHTML()}</div>
     <div class="contas-resumo">
-      <div><small>Saldo nas contas hoje</small><b class="${total >= 0 ? '' : 'neg'}">${brl(total)}</b><small class="dica">${noPatr.length} conta${noPatr.length === 1 ? '' : 's'} no patrimônio</small></div>
+      <div><small>Saldo nas contas hoje</small><b class="${total >= 0 ? '' : 'neg'}">${brl(total)}</b><small class="dica">${noPatr.length} conta${noPatr.length === 1 ? '' : 's'} no patrimônio${aguardandoReinvestimento().total ? ` · 💤 ${brl(aguardandoReinvestimento().total)} aguardando reinvestimento` : ''}</small></div>
       ${noPatr.map((c) => { const s = saldoConta(c, S.lancs, hoje()); return `<a href="#conta-${c.id}" data-ir="${c.id}" class="contas-chip">${selo(c, 22)}<span>${esc(c.nome)}</span><b class="${s >= 0 ? '' : 'neg'}">${moedaFmt(s, c.moeda)}</b></a>`; }).join('')}
     </div>
     ${contas.map(blocoConta).join('')}
-    ${inativas ? `<p class="dica"><label><input type="checkbox" data-inativas ${mostrarInativas ? 'checked' : ''}> Mostrar ${inativas} conta${inativas === 1 ? '' : 's'} inativa${inativas === 1 ? '' : 's'}</label></p>` : ''}`;
+    ${inativas ? `<p class="dica"><label class="marcar-inline"><input type="checkbox" data-inativas ${mostrarInativas ? 'checked' : ''}> Mostrar ${inativas} conta${inativas === 1 ? '' : 's'} inativa${inativas === 1 ? '' : 's'}</label></p>` : ''}`;
 
   const rerender = () => render(el);
   ligarPeriodo(el, () => { Object.keys(filtro).forEach((k) => { delete filtro[k].de; delete filtro[k].ate; }); rerender(); });
