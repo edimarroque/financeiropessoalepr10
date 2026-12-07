@@ -153,8 +153,9 @@ async function aprovarEGravar(btn, el) {
   const invMudar = Object.keys(plano.investimentos).filter((k) => { const i = invJa(k), n = plano.investimentos[k];
     return i && n.atualizado_em && n.atualizado_em >= i.atualizado_em && Math.abs(Number(i.valor_atual) - n.valor_atual) > 0.004; });
   const histNovos = plano.historico.filter((h) => { const i = invJa(h.inv); return !i || !S.invHist.some((x) => x.investimento_id === i.id && x.data === h.data && x.tipo === 'saldo'); });
+  const posNovas = plano.posicoesAtivos.filter((x) => !S.invPos.some((y) => y.data === x.data && y.ticker === x.ticker));
   const { totais: t } = plano;
-  if (!contasNovas.length && !invNovos.length && !invMudar.length && !plano.lancamentos.length && !plano.operacoes.length && !histNovos.length) {
+  if (!posNovas.length && !contasNovas.length && !invNovos.length && !invMudar.length && !plano.lancamentos.length && !plano.operacoes.length && !histNovos.length) {
     toast('Nada novo para gravar: tudo já está no app.'); return;
   }
   const NOMES = Object.fromEntries(Object.entries(plano.contas).map(([k, c]) => [k, c.nome]));
@@ -166,6 +167,7 @@ async function aprovarEGravar(btn, el) {
     ${li(`<b>${plano.lancamentos.length}</b> lançamento(s) novo(s) nas contas Rico/Nu Invest/XP${t.jaGravadosLanc ? ` · ${t.jaGravadosLanc} já estavam gravados (ignorados)` : ''}`)}
     ${t.nReceitas ? li(`Destes, <b>${t.nReceitas}</b> proventos a partir de ${fmtData(inicioApp)} entram como receita (Rendimento de Investimentos): <b>${brl(t.receitas)}</b>`) : ''}
     ${li(`<b>${plano.operacoes.length}</b> operação(ões) da B3 para a página Investimentos${t.jaGravadasOps ? ` · ${t.jaGravadasOps} já gravadas (ignoradas)` : ''}`)}
+    ${posNovas.length ? li(`${posNovas.length} preço(s)/valor(es) de ativo da posição B3 (lucro ou prejuízo por ativo)`) : ''}
     ${histNovos.length ? li(`${histNovos.length} foto(s) da posição por ano (gráfico do investimento)`) : ''}
     ${plano.lancamentos.some((l) => l.conta === 'nuinvest') ? li(`Nu Invest: sobra de ${brl(t.sobraNuInvest)} (proventos de 14/02/2025) sacada, conta zerada`) : ''}
     </ul><p class="dica">Nada do que já está gravado é apagado. Para desfazer, use o Histórico de importações.</p>`;
@@ -200,6 +202,7 @@ async function aprovarEGravar(btn, el) {
     if (plano.operacoes.length) {
       await db.inserir('investimentos_operacoes', plano.operacoes.map(({ conta: c, inv: iv, ...o }) => ({ ...o, conta_id: c ? conta[c] : null, investimento_id: iv ? inv[iv] : null, lote_id: lote?.id || null })));
     }
+    if (posNovas.length) await db.inserir('investimentos_posicoes', posNovas.map(({ inv: iv, ...x }) => ({ ...x, investimento_id: inv[iv] || null, lote_id: lote?.id || null })));
     if (histNovos.length) await db.inserir('investimentos_historico', histNovos.map(({ inv: iv, ...h }) => ({ ...h, investimento_id: inv[iv] })));
     await Promise.all([recarregarCadastros(), recarregarLancamentos(), recarregarLotes()]);
     await recarregarExtras();

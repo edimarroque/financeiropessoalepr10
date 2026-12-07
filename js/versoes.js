@@ -1,6 +1,19 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.7.7', data: '2026-12-07', titulo: 'Carteira B3 mais clara: lucro, prejuízo e proventos por ativo',
+    novidades: [
+      '📊 Patrimônio → nova aba “Carteira B3”: Tenho hoje, Investido (preço médio dos ativos que tenho), Resultado total e Proventos, com a conta explicada — valorização + lucro nas vendas + proventos = resultado (hoje: +R$ 4.248,62, +26% sobre tudo que foi comprado).',
+      '📉📈 Gráfico “Ganho ou perda por ativo” (verde = lucro, vermelho = prejuízo) e tabela com quantidade, preço médio, preço hoje, valorização, proventos e resultado de cada FII, ação e Tesouro. Filtros Tudo / FIIs / Ações / Tesouro.',
+      '💰 Proventos por ano em gráfico, ativos já vendidos com o resultado de cada um e todas as operações com busca por ativo.',
+      '🗂️ Cartões de investimento podem ser minimizados (▾ no nome) e há o botão “Minimizar todos” — fica lembrado neste aparelho.',
+      '🧮 Cartões Rico · FIIs/Ações/Tesouro: “Coloquei” = preço médio dos ativos de hoje e “Rendeu” já soma os proventos (os FIIs saem de −R$ 2.058,72 para +R$ 1.190,43).',
+    ],
+    correcoes: [
+      'Posição da B3 por ativo (preço e valor de cada ativo de 2022 a 2026) gravada numa tabela nova; a importação da carteira passa a gravá-la também. Nenhum dado já gravado foi alterado.',
+    ],
+  },
+  {
     versao: '1.7.6', data: '2026-12-07', titulo: 'Carteira da B3 e conta Rico',
     novidades: [
       '📈 Importar → “Carteira B3 + Rico”: escolha de uma vez os Excel da Área do Investidor B3 (Movimentação, Negociação, Posição) e os extratos da Rico. O app confere tudo (quantidade de cada ativo = posição da B3, proventos Rico × B3 por data e ativo, saldo após cada movimento, períodos sem buraco) antes de liberar o botão “✅ Aprovar e gravar”. Nada é gravado sem a sua aprovação, e a tela mostra antes o que será criado.',

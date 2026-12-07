@@ -495,10 +495,20 @@ export function planoGravacao({ carteira, posicoes = [], rico, inicioApp, chaves
     valor_atual: ultima ? totalCl(ultima, k) : 0, atualizado_em: ultima ? dataPos(ultima) : null, ativo: true }]));
   const historico = [];
   for (const p of ordem) for (const k of Object.keys(INV_B3)) { const v = totalCl(p, k); if (v > 0) historico.push({ inv: k, data: dataPos(p), valor_atual: v, aporte: 0, tipo: 'saldo' }); }
+  // v1.7.7: posição por ativo em cada data (preço/valor de cada ativo)
+  const posicoesAtivos = [];
+  for (const p of ordem) {
+    const porT = {}; // o mesmo ativo pode vir em mais de uma linha (corretoras diferentes): soma
+    for (const x of [...p.ativos, ...p.tesouro]) {
+      const y = porT[x.ticker] ||= { data: dataPos(p), ticker: x.ticker, classe: x.classe, qtd: 0, valor: 0, aplicado: x.aplicado != null ? 0 : null, inv: invDaClasse(x.classe), preco: x.preco ?? null };
+      y.qtd = r6(y.qtd + x.qtd); y.valor = r2(y.valor + x.valor); if (x.aplicado != null) y.aplicado = r2((y.aplicado || 0) + x.aplicado);
+    }
+    for (const y of Object.values(porT)) { if (y.preco == null && y.qtd) y.preco = r6(y.valor / y.qtd); posicoesAtivos.push(y); }
+  }
 
   const novosLanc = lancs.filter((l) => !chavesLanc.has(l.chave_dedup));
   const novasOps = operacoes.filter((o) => !chavesOps.has(o.chave_dedup));
-  return { lancamentos: novosLanc, operacoes: novasOps, contas, investimentos, historico, inicioApp,
+  return { lancamentos: novosLanc, operacoes: novasOps, contas, investimentos, historico, posicoesAtivos, inicioApp,
     totais: { lancamentos: lancs.length, operacoes: operacoes.length, jaGravadosLanc: lancs.length - novosLanc.length, jaGravadasOps: operacoes.length - novasOps.length,
       receitas: r2(novosLanc.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0)), nReceitas: novosLanc.filter((l) => l.tipo === 'entrada').length, sobraNuInvest: totSobra } };
 }

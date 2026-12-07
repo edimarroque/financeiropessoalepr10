@@ -44,4 +44,11 @@ assert.equal(new Set(pl.operacoes.map((o) => o.chave_dedup)).size, pl.operacoes.
 assert.deepEqual([pl.investimentos.fiis.valor_atual, pl.investimentos.acoes.valor_atual, pl.investimentos.tesouro.valor_atual], [7791.63, 1672.7, 5341.69]);
 const pl2 = B.planoGravacao({ carteira, posicoes: [pos], rico, inicioApp: '2026-08-01', chavesLanc: new Set(pl.lancamentos.map((l) => l.chave_dedup)), chavesOps: new Set(pl.operacoes.map((o) => o.chave_dedup)) });
 assert.equal(pl2.lancamentos.length + pl2.operacoes.length, 0, 'importar de novo não duplica');
+// v1.7.7: resultado por ativo (preço médio, valorização, vendas, proventos)
+const { resultadoCarteira } = await import('../js/carteira.js');
+const posAt = pl.posicoesAtivos.filter((x) => x.data === '2026-12-04');
+assert.equal(posAt.length, 20); assert.equal(+posAt.reduce((s, x) => s + x.valor, 0).toFixed(2), 14806.02);
+const rc = resultadoCarteira(pl.operacoes, posAt);
+assert.equal(rc.totais.valor, 14806.02); assert.equal(rc.totais.proventos, 3782.94); assert.equal(rc.totais.ativos, 20);
+assert.equal(rc.totais.total, 4248.62, 'resultado total da carteira'); assert.equal(rc.porClasse.fii.total, 1190.43);
 console.log('OK b3: carteira e conferência batem com a B3 e a Rico; plano de gravação confere (Rico 2.978,96, Nu Invest e XP zeradas)');

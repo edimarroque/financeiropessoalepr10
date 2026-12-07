@@ -852,3 +852,28 @@ create policy investimentos_operacoes_dono on public.investimentos_operacoes for
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.investimentos_operacoes to authenticated;
 revoke all on public.investimentos_operacoes from anon, public;
+
+-- v1.7.7: posição da B3 por ativo em cada data (preço e valor de cada ativo → lucro/prejuízo por ativo)
+create table if not exists public.investimentos_posicoes (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  data            date not null,
+  ticker          text not null,
+  classe          text not null,
+  qtd             numeric(20,6) not null default 0,
+  preco           numeric(16,6),
+  valor           numeric(14,2) not null default 0,
+  aplicado        numeric(14,2),
+  investimento_id uuid references public.investimentos(id) on delete set null,
+  lote_id         uuid references public.lotes_importacao(id) on delete cascade,
+  created_at      timestamptz not null default now(),
+  unique (user_id, data, ticker)
+);
+create index if not exists inv_pos_inv_idx on public.investimentos_posicoes (investimento_id);
+create index if not exists inv_pos_lote_idx on public.investimentos_posicoes (lote_id);
+alter table public.investimentos_posicoes enable row level security;
+drop policy if exists investimentos_posicoes_dono on public.investimentos_posicoes;
+create policy investimentos_posicoes_dono on public.investimentos_posicoes for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.investimentos_posicoes to authenticated;
+revoke all on public.investimentos_posicoes from anon, public;

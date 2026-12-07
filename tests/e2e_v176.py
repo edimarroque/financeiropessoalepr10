@@ -81,12 +81,22 @@ with sync_playwright() as p:
         page.evaluate("location.hash='#/patrimonio'"); expect(page.locator('#tela h1')).to_contain_text('Patrimônio')
         expect(page.locator('[data-aguardando]').first).to_contain_text('2.978,96')
         page.screenshot(path=f'{PASTA}/{tag}_patrimonio.png', full_page=True)
-        page.click('[data-aba=investimentos]'); expect(page.locator('[data-carteira-b3]')).to_contain_text('Carteira B3')
-        expect(page.locator('[data-carteira-b3]')).to_contain_text('3.782,94')  # 287,38+609,97+1012,22+997,82+875,55
-        page.click('[data-b3-ops] summary'); expect(page.locator('[data-b3-ops-corpo] tr')).to_have_count(1088)
+        page.click('[data-aba=investimentos]'); expect(page.locator('.cart-atalho')).to_contain_text('Carteira B3')
+        fii = page.locator('.inv-card', has_text='Rico · FIIs'); expect(fii).to_contain_text('proventos')
+        fii.locator('[data-min]').click(); expect(page.locator('.inv-card.inv-min', has_text='Rico · FIIs')).to_be_visible()
         page.screenshot(path=f'{PASTA}/{tag}_investimentos.png', full_page=True)
         if w > 600:
             for pr in page.evaluate(CHECAR): falhas.append(f'{tag} invest: {pr}')
+        page.locator('.inv-card.inv-min [data-min]').first.click(); expect(page.locator('.inv-card.inv-min')).to_have_count(0)
+        # aba Carteira B3
+        page.click('[data-ir-carteira]'); expect(page.locator('.cart-soma')).to_contain_text('4.248,62')   # resultado total
+        t = page.locator('#tela'); expect(t).to_contain_text('3.782,94'); expect(t).to_contain_text('14.806,02'); expect(t).to_contain_text('14.754,58')
+        expect(page.locator('.cb-linha')).to_have_count(20)
+        page.screenshot(path=f'{PASTA}/{tag}_carteira.png', full_page=True)
+        if w > 600:
+            for pr in page.evaluate(CHECAR): falhas.append(f'{tag} carteira: {pr}')
+        page.click('[data-filtro=fii]'); expect(page.locator('.cb-linha')).to_have_count(12)
+        page.click('[data-cart-ops] summary'); page.fill('[data-busca]', 'BTLG11'); expect(page.locator('[data-cart-ops-corpo] tr').first).to_be_visible()
         # Histórico de importações
         page.evaluate("location.hash='#/importacoes'"); expect(page.locator('#tela')).to_contain_text('B3')
         ctx.close()
