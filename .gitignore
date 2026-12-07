@@ -4,3 +4,4 @@ node_modules/
 *.log
 tests/saida_*
 tests/fixtures/migracao_planilha_2026.csv
+tests/fixtures/b3/

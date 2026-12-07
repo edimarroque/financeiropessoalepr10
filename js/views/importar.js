@@ -41,6 +41,7 @@ function renderInicio(el) {
   el.innerHTML = `
     <div class="topo-tela"><h1>Importar</h1></div>
     <section class="cartao-bloco" data-caixa>${caixaHTML()}</section>
+    <section class="cartao-bloco"><div class="b3-linha"><span>📈 <b>Investimentos da B3 e da Rico</b> (Excel: Movimentação, Negociação, Posição e extrato da Rico) — com conferência antes de gravar</span><a class="btn btn-peq" href="#/b3">Abrir</a></div></section>
     <section class="cartao-bloco">
       <h2>1. Escolha o arquivo</h2>
       <p class="dica">PDF da fatura do cartão ou do extrato da conta, extrato OFX ou CSV — ou 📸 prints/fotos da tela do banco (PNG/JPG, um ou vários de uma vez, lidos pela IA). Nada é gravado antes de você conferir a prévia.</p>

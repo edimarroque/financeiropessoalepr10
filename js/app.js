@@ -19,6 +19,7 @@ import * as integracoes from './views/integracoes.js';
 import * as relatorio from './views/relatorio.js';
 import * as importacoes from './views/importacoes.js';
 import * as perdas from './views/perdas.js';
+import * as investb3 from './views/investb3.js';
 import { registrarPatrimonio } from './servicos/patrimonio.js';
 import { atualizarCotacao } from './servicos/cotacao.js';
 import { atualizarIndices } from './servicos/indices.js';
@@ -43,6 +44,7 @@ const ROTAS = {
   assistente: { titulo: 'Assistente IA', icone: '🤖', view: assistente, grupo: 'principal' },
   importar: { titulo: 'Importar', icone: '📥', view: importar, grupo: 'gestao' },
   importacoes: { titulo: 'Histórico de importações', icone: '📜', view: importacoes, grupo: 'oculto' },
+  b3: { titulo: 'Carteira B3 + Rico', icone: '📈', view: investb3, grupo: 'oculto' },
   cadastros: { titulo: 'Cadastros', icone: '⚙️', view: cadastros, grupo: 'gestao' },
   relatorio: { titulo: 'Relatório mensal', icone: '📄', view: relatorio, grupo: 'gestao' },
   integracoes: { titulo: 'Integrações', icone: '🔌', view: integracoes, grupo: 'gestao' },
@@ -154,8 +156,8 @@ window.addEventListener('perfil-mudou', () => { if (S.user) { montarCasca(); des
 
 function desenhar() {
   const r = rotaAtual();
-  document.querySelectorAll('[data-rota]').forEach((a) => a.classList.toggle('ativa', (a.dataset.rota === 'importar' && r === 'importacoes') || a.dataset.rota === r ||
-    (a.dataset.rota === 'mais' && a.closest('.inferior') && ['importar', 'importacoes', 'perdas', 'cadastros', 'ajuda', 'novidades', 'mais', 'patrimonio', 'assistente', 'integracoes', 'relatorio'].includes(r))));
+  document.querySelectorAll('[data-rota]').forEach((a) => a.classList.toggle('ativa', (a.dataset.rota === 'importar' && (r === 'importacoes' || r === 'b3')) || a.dataset.rota === r ||
+    (a.dataset.rota === 'mais' && a.closest('.inferior') && ['importar', 'importacoes', 'b3', 'perdas', 'cadastros', 'ajuda', 'novidades', 'mais', 'patrimonio', 'assistente', 'integracoes', 'relatorio'].includes(r))));
   if (r === 'novidades') document.querySelector('.ponto-novo')?.remove();
   const fab = document.querySelector('.fab');
   if (fab) fab.hidden = !COM_FAB.includes(r);
