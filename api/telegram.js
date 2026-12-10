@@ -150,7 +150,7 @@ async function cmdContas(ctx, chat) {
   await tg(ctx.token, 'sendMessage', { chat_id: chat, parse_mode: 'HTML', text: txt ? `🧾 <b>Contas a pagar (próximos 30 dias)</b>\n${txt}` : '✅ Nenhuma conta pendente nos próximos 30 dias.' });
 }
 
-const DICA_SEM_IA = 'Sem IA você pode perguntar, por exemplo:\n• <i>oral dents até quando?</i>\n• <i>quais parcelas tenho?</i>\n• <i>quanto gastei com mercado mês passado?</i>\n• <i>busca uber</i>\nOu use /resumo · /saldo · /faturas · /contas';
+const DICA_SEM_IA = 'Sem IA você pode perguntar, por exemplo:\n• <i>gastos por tag</i> ou <i>#miguel</i>\n• <i>oral dents até quando?</i>\n• <i>quais parcelas tenho?</i>\n• <i>quanto gastei com mercado mês passado?</i>\n• <i>busca uber</i>\nOu use /resumo · /saldo · /faturas · /contas';
 
 /** Resposta do Gemini para pergunta nova: o texto + qual consulta sem IA responde perguntas iguais (para aprender) */
 const SCHEMA_PERGUNTA = {
@@ -162,7 +162,7 @@ const SCHEMA_PERGUNTA = {
   },
 };
 const INSTRUCAO_MODELO = `Além de responder, classifique a pergunta no campo "tipo" pela consulta que a responde só com os dados:
-gastos (quanto gastei, opcional com loja/categoria em "termo"), receitas (quanto recebi), parcelas (parcelamentos / até quando, loja em "termo"),
+tags (gastos agrupados por tag/#etiqueta, ou de uma tag em "termo"), gastos (quanto gastei por CATEGORIA, opcional com loja/categoria em "termo"), receitas (quanto recebi), parcelas (parcelamentos / até quando, loja em "termo"),
 busca (listar lançamentos de uma loja/palavra em "termo"), saldo, faturas, contas (contas a pagar/vencimentos), resumo (resumo do mês),
 ou aberta (conselho, análise, comparação, previsão ou qualquer coisa que as anteriores não respondem).
 "termo" = só o nome da loja/categoria/palavra (ex.: "uber", "mercado"), sem período e sem palavras como gasto/quanto; vazio se não houver.`;

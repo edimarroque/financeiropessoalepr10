@@ -137,6 +137,57 @@ function responderTotais(d, n, termo, hoje, entrada) {
   return txt;
 }
 
+// ---------------- tags (#) — v1.7.8 ----------------
+const tagsDe = (l) => (Array.isArray(l.tags) ? l.tags : []).map((t) => norm(String(t).replace(/^#/, '')).replace(/\s+/g, '')).filter(Boolean);
+const citaTag = (n) => /\btags?\b|#|\betiquetas?\b|hashtag/.test(n);
+
+/** Período para tags: sem período na pergunta = últimos 12 meses (tags são poucas, mês a mês fica vazio) */
+function periodoTags(n, hoje) {
+  const temPeriodo = /ultimos? \d+ meses|mes passado|ultimo mes|mes anterior|\b20\d\d\b|(esse|este|neste|nesse|no) ano|ano todo|ano inteiro|(esse|este|neste|nesse) mes|mes atual/.test(n) ||
+    MESES_N.some((nm) => new RegExp(`\\b${nm}\\b`).test(n));
+  if (temPeriodo) return /(esse|este|neste|nesse) mes|mes atual/.test(n) ? periodo('', hoje) : periodo(n, hoje);
+  return periodo('ultimos 12 meses', hoje);
+}
+
+/** "gastos por tag", "tags", "#miguel", "quanto gastei na tag boss" */
+export function responderTags(d, pergunta, hoje = hojeReal()) {
+  const bruto = String(pergunta || '');
+  const n = norm(bruto);
+  const p = periodoTags(n, hoje);
+  const entrada = /\b(recebi|ganhei|receitas?|entradas?)\b/.test(n) && !/\bgast/.test(n);
+  const tipo = entrada ? 'entrada' : 'saida';
+  const lista = (d.lancamentos || []).filter((l) => l.tipo === tipo && l.data_pagamento >= p.ini && l.data_pagamento <= p.fim);
+  const todas = new Set((d.lancamentos || []).flatMap(tagsDe));
+  // tag pedida: "#miguel" ou "tag miguel" (só vale se existir)
+  const pedidas = [...bruto.matchAll(/#([\p{L}\p{N}_-]+)/gu)].map((m) => norm(m[1]).replace(/\s+/g, ''));
+  const depois = n.match(/\btags? (?:de |do |da |com |)([a-z0-9]+)/);
+  if (depois && (todas.has(depois[1]) || (depois[1].length >= 3 && !VAZIAS.has(depois[1]) && !/^(esse|este|neste|nesse|ultimos?|tag|tags)$/.test(depois[1])))) pedidas.push(depois[1]);
+  const alvo = pedidas.filter((t) => todas.has(t));
+  if (pedidas.length && !alvo.length) {
+    return `🏷️ Não achei a tag “#${esc(pedidas[0])}”.\nTags que existem: ${[...todas].sort().map((t) => '#' + esc(t)).join(' ') || '—'}`;
+  }
+  if (alvo.length) {
+    const achados = lista.filter((l) => tagsDe(l).some((t) => alvo.includes(t))).sort((a, b) => b.data_pagamento.localeCompare(a.data_pagamento));
+    if (!achados.length) return `🏷️ Nada com ${alvo.map((t) => '#' + esc(t)).join(' ')} em ${p.rotulo}.`;
+    const total = arred(achados.reduce((s, l) => s + Number(l.valor), 0));
+    return `🏷️ ${alvo.map((t) => '<b>#' + esc(t) + '</b>').join(' ')} em ${p.rotulo}: <b>${brl(total)}</b> (${achados.length})\n` +
+      achados.slice(0, 15).map((l) => `• ${fmtData(l.data_pagamento)} · ${esc(l.descricao)} · ${brl(l.valor)}${l.situacao === 'pendente' ? ' ⏳' : ''}`).join('\n') +
+      (achados.length > 15 ? `\n… e mais ${achados.length - 15}.` : '');
+  }
+  const soma = new Map();
+  let semTag = 0, semTagQtd = 0;
+  for (const l of lista) {
+    const ts = [...new Set(tagsDe(l))];
+    if (!ts.length) { semTag += Number(l.valor); semTagQtd++; continue; }
+    for (const t of ts) { const x = soma.get(t) || { v: 0, q: 0 }; x.v += Number(l.valor); x.q++; soma.set(t, x); }
+  }
+  if (!soma.size) return `🏷️ Nenhum ${entrada ? 'recebimento' : 'gasto'} com tag em ${p.rotulo}.${todas.size ? `\nTags que existem: ${[...todas].sort().map((t) => '#' + esc(t)).join(' ')}` : ''}`;
+  const linhas = [...soma.entries()].sort((a, b) => b[1].v - a[1].v).map(([t, x]) => `• #${esc(t)}: <b>${brl(x.v)}</b> (${x.q})`);
+  return `🏷️ <b>${entrada ? 'Recebimentos' : 'Gastos'} por tag</b> — ${p.rotulo}\n${linhas.join('\n')}` +
+    `\n\n<i>Um lançamento com 2 tags conta nas duas.</i>` + (semTagQtd ? `\nSem tag: ${brl(arred(semTag))} (${semTagQtd})` : '') +
+    `\n\nPara ver uma tag: <i>#${esc([...soma.keys()][0])}</i> · outro período: <i>tags em novembro</i>`;
+}
+
 // ---------------- busca ----------------
 export function buscar(d, termo, max = 10) {
   const palavras = String(termo || '').split(' ').filter((p) => p.length >= 3);
@@ -156,6 +207,7 @@ export function buscar(d, termo, max = 10) {
 export function responderLocal(d, pergunta, hoje = hojeReal()) {
   const n = norm(pergunta);
   const termo = assunto(n);
+  if (citaTag(n) || /#[\p{L}\p{N}]/u.test(String(pergunta))) return { texto: responderTags(d, pergunta, hoje) }; // v1.7.8: antes ia ao Gemini e voltava por categoria
   if (/\b(dica|dicas|conselho|analis|analise|economizar|melhorar|cortar|devo|vale a pena|o que (voce|vc) acha|sugest|planej|investir)/.test(n)) return null; // pergunta aberta → IA
 
   if (/\b(ate quando|ate qual|ate que|quando (termina|acaba|finaliza)|quantas parcelas|parcel|prestac|dividid|em \d+ ?x|falta(m)? (pagar|quantas))/.test(n)) {
@@ -240,7 +292,7 @@ export function lancamentoLocal(ctx, texto, hoje = hojeReal(), regraCategoria = 
 // Pergunta que as regras acima não entendem vai ao Gemini UMA vez; ele diz qual consulta sem IA responde (tipo + assunto).
 // Isso fica gravado como "modelo de consulta" (tabela perguntas_aprendidas) e as próximas vezes são respondidas sem IA,
 // sempre com os dados do momento. Perguntas abertas (dicas, análises) não viram modelo: continuam indo ao Gemini.
-export const TIPOS_MODELO = ['gastos', 'receitas', 'parcelas', 'busca', 'saldo', 'faturas', 'contas', 'resumo', 'aberta'];
+export const TIPOS_MODELO = ['tags', 'gastos', 'receitas', 'parcelas', 'busca', 'saldo', 'faturas', 'contas', 'resumo', 'aberta'];
 
 const PERIODO_RE = new RegExp(`ultimos? \\d{1,2} meses|mes passado|ultimo mes|mes anterior|(esse|este|neste|nesse|no) ano|ano todo|ano inteiro|\\b20\\d\\d\\b|\\b(${MESES_N.join('|')})\\b|\\b(hoje|ontem|agora|atual)\\b`, 'g');
 
@@ -254,6 +306,7 @@ export function responderModelo(d, modelo, pergunta, hoje = hojeReal()) {
   const tipo = modelo?.tipo, termo = norm(modelo?.termo || '');
   const n = norm(pergunta);
   if (['saldo', 'faturas', 'contas', 'resumo'].includes(tipo)) return { comando: tipo };
+  if (tipo === 'tags' || citaTag(n)) return { texto: responderTags(d, pergunta, hoje) };
   if (tipo === 'gastos' || tipo === 'receitas') return { texto: responderTotais(d, n, termo, hoje, tipo === 'receitas') };
   if (tipo === 'parcelas') return { texto: (termo && responderParcelas(d, n, termo, hoje)) || responderParcelas(d, n, '', hoje) };
   if (tipo === 'busca' && termo) return { texto: buscar(d, termo) || `🔎 Não achei lançamentos com “${esc(termo)}”.` };

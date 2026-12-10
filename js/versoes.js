@@ -1,6 +1,15 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.7.8', data: '2026-12-10', titulo: 'Telegram: gastos por tag (#)',
+    novidades: [
+      '🏷️ No bot do Telegram, “gastos por tag” mostra o total de cada tag (#miguel, #sorento…) nos últimos 12 meses, sem usar IA. Também dá para pedir uma tag só (“#miguel” ou “tag boss”) ou outro período (“tags em novembro”, “tags esse mês”).',
+    ],
+    correcoes: [
+      'Antes, a pergunta por tag ia para o Gemini, que às vezes demorava e respondia por categoria — e o bot “aprendia” essa resposta errada. Os 2 aprendizados errados foram apagados e perguntas com “tag” ou “#” nunca mais vão para a IA.',
+    ],
+  },
+  {
     versao: '1.7.7', data: '2026-12-07', titulo: 'Carteira B3 mais clara: lucro, prejuízo e proventos por ativo',
     novidades: [
       '📊 Patrimônio → nova aba “Carteira B3”: Tenho hoje, Investido (preço médio dos ativos que tenho), Resultado total e Proventos, com a conta explicada — valorização + lucro nas vendas + proventos = resultado (hoje: +R$ 4.248,62, +26% sobre tudo que foi comprado).',
