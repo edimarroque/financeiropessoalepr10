@@ -529,3 +529,39 @@ export function extratoConta(conta, lancs, ini, fim, ref = hoje()) {
   }
   return { saldoInicial, linhas, entradas: arred(entradas), saidas: arred(saidas), saldoFinal, previstoEntradas: arred(prevE), previstoSaidas: arred(prevS), diario };
 }
+
+// ---------------------------------------------------------------------
+// v1.6.12.2: alerta de cheque especial (Telegram, pelo agendador diário)
+// ---------------------------------------------------------------------
+/** Contas onde cheque especial faz sentido: banco ativo em reais, dentro do patrimônio, sem ser dinheiro vivo */
+const contaDeBanco = (c) => c.ativo !== false && (c.tipo || 'banco') === 'banco' && !c.fora_patrimonio && (!c.moeda || c.moeda === 'BRL') && !/^(dinheiro|carteira)\b/i.test(String(c.nome || '').trim());
+
+/**
+ * Para cada conta de banco: saldo de hoje e o menor saldo previsto nos próximos `dias`, somando os
+ * pendentes da conta (desde 10 dias atrás) e as faturas de cartão que vencem no período e são pagas por ela.
+ * Devolve só as contas que estão ou vão ficar negativas, com a sugestão de transferir da conta que sobra.
+ */
+export function alertasChequeEspecial(contas, lancs, cartoes = [], { ref = hoje(), dias = 7 } = {}) {
+  const lim = somarDias(ref, dias), desde = somarDias(ref, -10);
+  const pagaPor = new Map(cartoes.filter((c) => c.conta_pagamento_id).map((c) => [c.id, c.conta_pagamento_id]));
+  const info = contas.filter(contaDeBanco).map((c) => {
+    const saldoHoje = saldoConta(c, lancs, ref);
+    const mov = [];
+    for (const l of lancs) {
+      if (realizado(l) || l.data_pagamento < desde || l.data_pagamento > lim || l.data_pagamento < c.data_saldo) continue;
+      let sinal = sinalNaConta(c, l);
+      if (!sinal && l.cartao_id && l.tipo === 'saida' && pagaPor.get(l.cartao_id) === c.id) sinal = -1; // fatura do cartão
+      if (!sinal && l.cartao_id && l.tipo === 'entrada' && pagaPor.get(l.cartao_id) === c.id) sinal = 1;  // estorno na fatura
+      if (sinal) mov.push({ data: l.data_pagamento < ref ? ref : l.data_pagamento, v: sinal * Number(l.valor) });
+    }
+    mov.sort((a, b) => a.data.localeCompare(b.data) || b.v - a.v);
+    let s = saldoHoje, menor = saldoHoje, quando = saldoHoje < 0 ? ref : null;
+    for (const m of mov) { s = arred(s + m.v); if (s < menor) menor = s; if (s < 0 && !quando) quando = m.data; }
+    return { conta: c, saldoHoje, menor: arred(menor), quando };
+  });
+  return info.filter((x) => x.menor < 0).map((x) => {
+    const falta = arred(-x.menor);
+    const doadora = info.filter((o) => o.conta.id !== x.conta.id && o.menor > 0).sort((a, b) => b.menor - a.menor)[0] || null;
+    return { ...x, falta, jaNegativa: x.saldoHoje < 0, doadora: doadora && { conta: doadora.conta, sobra: doadora.menor, transferir: arred(Math.min(falta, doadora.menor)) } };
+  });
+}

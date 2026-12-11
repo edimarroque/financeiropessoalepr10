@@ -31,6 +31,7 @@ import { carregarDoPerfil } from './prefs.js';
 import { sincronizarRecorrentes } from './servicos/recorrentes.js';
 import { ligarSessao, desligarSessao, sessaoExpirada, marcarAtividade } from './servicos/sessao.js';
 import { instalar, podeInstalar } from './servicos/instalar.js';
+import { ligarAoVivo, desligarAoVivo } from './servicos/aovivo.js';
 
 // grupo: 'principal' (lateral e barra do celular), 'gestao' (lateral), 'ajuda' (lateral, rodapé), 'oculta'
 const ROTAS = {
@@ -239,13 +240,13 @@ function telaCarregando(txt = 'Carregando…') {
 
 let iniciado = false;
 async function sairAgora(msg) {
-  desligarSessao(); iniciado = false;
+  desligarSessao(); desligarAoVivo(); iniciado = false;
   await db.sair().catch(() => {});
   if (msg) telaLogin(msg);
 }
 
 async function aoLogar(session, inicial = false) {
-  if (!session) { iniciado = false; S.user = null; desligarSessao(); telaLogin(); return; }
+  if (!session) { iniciado = false; S.user = null; desligarSessao(); desligarAoVivo(); telaLogin(); return; }
   // app reaberto depois de muito tempo parado: pede login de novo
   if (inicial && sessaoExpirada()) { await sairAgora('Sua sessão foi encerrada por inatividade. Entre novamente.'); return; }
   if (iniciado && S.user?.id === session.user.id) return;
@@ -271,6 +272,15 @@ async function aoLogar(session, inicial = false) {
     montarCasca();
     desenhar();
     ligarSessao(() => sairAgora('Sua sessão foi encerrada após um tempo sem uso. Entre novamente.'));
+    // v1.6.12.2: atualização ao vivo — lançou pelo Telegram ou outro aparelho, a tela atualiza sozinha
+    ligarAoVivo(S.user.id, async () => {
+      if (atualizando || !S.user) return;
+      const y = window.scrollY;
+      await recarregarTudo();
+      desenhar();
+      window.scrollTo(0, y);
+      toast('🔄 Atualizado ao vivo (mudança no Telegram ou em outro aparelho).');
+    });
   } catch (e) {
     iniciado = false;
     raiz.innerHTML = `<div class="login"><div class="login-caixa"><div class="aviso erro">${esc(e.message)}</div>

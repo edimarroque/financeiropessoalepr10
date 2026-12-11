@@ -1,10 +1,11 @@
 // Tarefas automáticas (todo dia às 08:00 de Brasília, pelo agendador da Vercel):
 //  • avisos de vencimento no Telegram (contas, boletos e faturas nos próximos dias + atrasados)
+//  • v1.6.12.2: alerta de cheque especial — conta negativa hoje ou nos próximos 7 dias, com sugestão de transferência
 //  • dia 1: relatório do mês anterior em PDF no Telegram (e salvo no Drive)
 //  • domingo (ou 7 dias sem backup): backup completo (JSON + CSV) no Google Drive
 import { srv, drive, tg, escHtml, responderErro, ErroHttp } from './_comum.js';
 import { enviarRelatorio } from './_envios.js';
-import { hoje, mesDe, somarMesRef, fmtData, nomeMes, diasEntre } from '../js/calc.js';
+import { hoje, mesDe, somarMesRef, fmtData, nomeMes, diasEntre, alertasChequeEspecial } from '../js/calc.js';
 
 const fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const brl = (v) => fmt.format(Number(v) || 0);
@@ -38,6 +39,29 @@ async function avisos(i, d) {
   return linhas.length;
 }
 
+export function textoChequeEspecial(alertas, hj = hoje()) {
+  if (!alertas.length) return '';
+  const blocos = alertas.map((a) => {
+    const nome = `<b>${escHtml(a.conta.nome)}</b>`;
+    const cab = a.jaNegativa
+      ? `🔴 ${nome} está negativa: <b>${brl(a.saldoHoje)}</b> (cheque especial cobrando juros)` + (a.menor < a.saldoHoje ? `\n   e pode chegar a ${brl(a.menor)} com o que vence até 7 dias` : '')
+      : `🟠 ${nome} vai ficar negativa ${a.quando === hj ? 'HOJE' : 'em ' + fmtData(a.quando)}: saldo hoje ${brl(a.saldoHoje)}, menor saldo previsto <b>${brl(a.menor)}</b>`;
+    const sug = a.doadora
+      ? `\n   👉 Transfira <b>${brl(a.doadora.transferir)}</b> da ${escHtml(a.doadora.conta.nome)} (sobra prevista ${brl(a.doadora.sobra)})` + (a.doadora.transferir < a.falta ? ` — ainda faltam ${brl(a.falta - a.doadora.transferir)}` : '') + '.'
+      : `\n   👉 Faltam ${brl(a.falta)} e nenhuma outra conta tem sobra para cobrir.`;
+    return cab + sug;
+  });
+  return `⚠️ <b>Cheque especial</b>\n${blocos.join('\n\n')}\n\nDepois de transferir, lance a transferência no app para o aviso parar.`;
+}
+
+async function chequeEspecial(i, d) {
+  const alertas = alertasChequeEspecial(d.contas, d.lancamentos, d.cartoes, { ref: hoje(), dias: 7 });
+  if (!alertas.length) return 0;
+  await tg(i.telegram_token, 'sendMessage', { chat_id: i.telegram_chat_id, parse_mode: 'HTML', text: textoChequeEspecial(alertas),
+    reply_markup: { inline_keyboard: [[{ text: '🏦 Abrir Contas', url: 'https://financeiropessoalepr10.vercel.app/#/contas' }]] } });
+  return alertas.length;
+}
+
 async function backup(i, d) {
   const nome = `Backup_${hoje()}`;
   const r = await drive(i.drive_url, i.drive_token, 'salvarBackup', { nome, json: JSON.stringify({ gerado_em: new Date().toISOString(), ...d }), csv: csvLancamentos(d) });
@@ -59,8 +83,11 @@ export default async function handler(req, res) {
       try {
         const tgOk = i.telegram_token && i.telegram_chat_id;
         const precisaBackup = i.drive_url && i.backup_semanal && (forcar === 'backup' || diaSemana === 0 || !i.ultimo_backup || Date.now() - new Date(i.ultimo_backup).getTime() > 7.5 * 86400000);
-        const d = await srv('srv_dados', { p_user: i.user_id, p_desde: precisaBackup ? null : somarMesRef(mesDe(hj), -3) + '-01' });
+        // saldo das contas (cheque especial) precisa de todos os lançamentos: busca tudo quando os avisos estão ligados
+        const tudo = precisaBackup || (tgOk && i.avisos_ativos);
+        const d = await srv('srv_dados', { p_user: i.user_id, p_desde: tudo ? null : somarMesRef(mesDe(hj), -3) + '-01' });
         if (tgOk && i.avisos_ativos && (!forcar || forcar === 'avisos')) r.avisos = await avisos(i, d);
+        if (tgOk && i.avisos_ativos && (!forcar || forcar === 'avisos' || forcar === 'cheque')) r.cheque = await chequeEspecial(i, d).catch((e) => { console.error('cheque', e); return 'erro: ' + e.message; });
         if (tgOk && i.relatorio_mensal && (hj.endsWith('-01') || forcar === 'relatorio')) {
           const ref = somarMesRef(mesDe(hj), -1);
           await enviarRelatorio({ user_id: i.user_id, token: i.telegram_token, drive_url: i.drive_url, drive_token: i.drive_token }, i.telegram_chat_id, ref);

@@ -40,6 +40,9 @@ export async function recuperarSenha(email) { return ok(await sb.auth.resetPassw
 export async function trocarSenha(senha) { return ok(await sb.auth.updateUser({ password: senha })); }
 
 // ---------------- Dados ----------------
+// v1.6.12.2: hora da última gravação feita por este aparelho (a atualização ao vivo ignora o eco das próprias mudanças)
+export let ultimaEscrita = 0;
+const marcar = () => { ultimaEscrita = Date.now(); };
 // Busca tudo, de 1000 em 1000 (limite do Supabase por consulta)
 export async function listar(tabela, ordem = 'created_at', asc = true) {
   const passo = 1000;
@@ -55,6 +58,7 @@ export async function listar(tabela, ordem = 'created_at', asc = true) {
 }
 
 export async function inserir(tabela, linhas) {
+  marcar();
   const arr = Array.isArray(linhas) ? linhas : [linhas];
   const out = [];
   for (let i = 0; i < arr.length; i += 500) {
@@ -64,10 +68,12 @@ export async function inserir(tabela, linhas) {
 }
 
 export async function atualizar(tabela, id, patch) {
+  marcar();
   return ok(await sb.from(tabela).update(patch).eq('id', id));
 }
 
 export async function atualizarVarios(tabela, ids, patch) {
+  marcar();
   if (!ids.length) return;
   for (let i = 0; i < ids.length; i += 200) {
     ok(await sb.from(tabela).update(patch).in('id', ids.slice(i, i + 200)));
@@ -75,14 +81,17 @@ export async function atualizarVarios(tabela, ids, patch) {
 }
 
 export async function excluir(tabela, id) {
+  marcar();
   return ok(await sb.from(tabela).delete().eq('id', id));
 }
 
 export async function excluirOnde(tabela, coluna, valor) {
+  marcar();
   return ok(await sb.from(tabela).delete().eq(coluna, valor));
 }
 
 export async function excluirVarios(tabela, ids) {
+  marcar();
   if (!ids.length) return;
   for (let i = 0; i < ids.length; i += 200) {
     ok(await sb.from(tabela).delete().in('id', ids.slice(i, i + 200)));
@@ -90,6 +99,7 @@ export async function excluirVarios(tabela, ids) {
 }
 
 export async function atualizarOnde(tabela, coluna, valor, patch) {
+  marcar();
   return ok(await sb.from(tabela).update(patch).eq(coluna, valor));
 }
 

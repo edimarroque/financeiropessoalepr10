@@ -877,3 +877,7 @@ create policy investimentos_posicoes_dono on public.investimentos_posicoes for a
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.investimentos_posicoes to authenticated;
 revoke all on public.investimentos_posicoes from anon, public;
+
+-- v1.6.12.2: atualização ao vivo (Supabase Realtime). O RLS de cada tabela vale também para o Realtime.
+alter publication supabase_realtime add table public.lancamentos, public.contas, public.cartoes, public.categorias, public.investimentos,
+  public.investimentos_historico, public.lotes_importacao, public.caixa_entrada, public.metas, public.dividas;

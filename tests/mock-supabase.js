@@ -8,6 +8,7 @@ window.__db = tabelas;
 let session = null;
 try { session = JSON.parse(sessionStorage.getItem('mockSessao') || 'null'); } catch { /* */ }
 const ouvintes = [];
+const canaisRt = []; window.__rt = (t) => canaisRt.forEach((c) => c.hs.forEach(([tb, h]) => tb === t && h({ table: t }))); window.__canais = () => canaisRt.length;
 const uid = 'user-1';
 
 class Q {
@@ -60,6 +61,9 @@ class Q {
 export function createClient() {
   return {
     from: (t) => new Q(t),
+    // v1.6.12.2: Realtime simulado — window.__rt('lancamentos') dispara as mudanças para quem assinou
+    channel: (nome) => { const c = { nome, hs: [], on(_ev, f, h) { this.hs.push([f.table, h]); return this; }, subscribe(cb) { canaisRt.push(this); cb?.('SUBSCRIBED'); return this; } }; return c; },
+    removeChannel: (c) => { const i = canaisRt.indexOf(c); if (i >= 0) canaisRt.splice(i, 1); },
     storage: { from: () => ({
       upload: async (caminho, blob) => { arquivos[caminho] = blob; return { data: { path: caminho }, error: null }; },
       createSignedUrl: async (caminho) => arquivos[caminho] ? { data: { signedUrl: URL.createObjectURL(arquivos[caminho]) }, error: null } : { data: null, error: { message: 'Object not found' } },

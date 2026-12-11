@@ -1,6 +1,17 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.2', data: '2026-12-11', titulo: 'Tela ao vivo, alerta de cheque especial e manual novo',
+    novidades: [
+      '🔄 Atualização ao vivo: lançou pelo Telegram, pelo Drive ou em outro aparelho? A tela se atualiza sozinha em poucos segundos, sem apertar ⟳. Ela espera você fechar a janela aberta ou terminar de digitar, e não se atualiza à toa com as mudanças feitas neste próprio aparelho.',
+      '⚠️ Alerta de cheque especial no Telegram (todo dia de manhã, junto dos avisos de vencimento): avisa quando uma conta está negativa ou vai ficar nos próximos 7 dias — contando os pendentes da conta e as faturas de cartão pagas por ela — e sugere quanto transferir da outra conta que tem sobra (ex.: da salário para a pessoal). Contas de benefício, corretoras e “Dinheiro” ficam de fora.',
+      '❓ Manual “Como usar” refeito, agora em 8 passos: tela Contas (extrato, filtros e conferência com o banco), Histórico de importações, lançamentos “a confirmar”, caixinhas (rendimento automático, de terceiros, prints e saldo real), PIC, contas de benefício, Carteira B3, “Onde perco dinheiro”, modo privacidade, bot que aprende e Drive v2.',
+    ],
+    correcoes: [
+      'Nenhum dado já gravado foi alterado. No banco, só foi ligada a transmissão ao vivo das tabelas (lançamentos, contas, cartões, categorias, investimentos, metas, dívidas, importações e Caixa de entrada).',
+    ],
+  },
+  {
     versao: '1.7.8', data: '2026-12-10', titulo: 'Telegram: gastos por tag (#)',
     novidades: [
       '🏷️ No bot do Telegram, “gastos por tag” mostra o total de cada tag (#miguel, #sorento…) nos últimos 12 meses, sem usar IA. Também dá para pedir uma tag só (“#miguel” ou “tag boss”) ou outro período (“tags em novembro”, “tags esse mês”).',
@@ -374,7 +385,6 @@ export const VERSOES = [
 ];
 
 export const PROXIMAS = [
-  '⏭️ v1.6.12.2: alerta de cheque especial no Telegram, atualização ao vivo (Realtime) e manual “Como usar” atualizado.',
   '⏭️ v1.6.11.1: checklist semanal de importações por conta/cartão/investimento (✅/⏳/⚠️ por semana, frequência por item, contador de pendentes e lembrete semanal no Telegram).',
   '⏭️ v1.6.11.2: imposto certo em RDB/CDB reaplicado no vencimento e botão “Quanto posso sacar só do rendimento”.',
   '⏭️ v1.7.1: Cartões melhor no desktop.',
