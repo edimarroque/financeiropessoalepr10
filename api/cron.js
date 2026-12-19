@@ -2,12 +2,15 @@
 //  • avisos de vencimento no Telegram (contas, boletos e faturas nos próximos dias + atrasados)
 //  • v1.6.12.2: alerta de cheque especial — conta negativa hoje ou nos próximos 7 dias, com sugestão de transferência
 //  • v1.6.11.1: checklist de importações — no dia de trazer (e 2 dias depois), lista o que ainda falta
+//  • v1.6.12.13: plano de investimentos — nos dias de aporte (5 e 20, e 2 dias depois) lista os passos ainda sem ✅
 //  • dia 1: relatório do mês anterior em PDF no Telegram (e salvo no Drive)
 //  • domingo (ou 7 dias sem backup): backup completo (JSON + CSV) no Google Drive
 import { srv, drive, tg, escHtml, responderErro, ErroHttp } from './_comum.js';
 import { enviarRelatorio } from './_envios.js';
 import { hoje, mesDe, somarMesRef, fmtData, nomeMes, diasEntre, alertasChequeEspecial } from '../js/calc.js';
 import { pendenciasAte, textoPendencia, diaDeAvisar } from '../js/checklist.js';
+import { passosNoServidor, textoPassosTelegram } from '../js/planejamento.js';
+import { saldoConta } from '../js/calc.js';
 
 const fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const brl = (v) => fmt.format(Number(v) || 0);
@@ -81,6 +84,17 @@ async function checklist(i, forcar) {
   return pend.length;
 }
 
+async function plano(i, d, forcar) {
+  const x = await srv('srv_plano', { p_user: i.user_id });
+  const r = passosNoServidor(d, x, hoje(), saldoConta);
+  if (!forcar && !r.diaDeAvisar) return 0;
+  const texto = textoPassosTelegram(r.passos);
+  if (!texto) return 0;
+  await tg(i.telegram_token, 'sendMessage', { chat_id: i.telegram_chat_id, parse_mode: 'HTML', text: texto,
+    reply_markup: { inline_keyboard: [[{ text: '🧭 Abrir o plano', url: 'https://financeiropessoalepr10.vercel.app/#/patrimonio' }]] } });
+  return r.passos.filter((s) => !s.feito && s.status !== 'futuro').length;
+}
+
 async function backup(i, d) {
   const nome = `Backup_${hoje()}`;
   const r = await drive(i.drive_url, i.drive_token, 'salvarBackup', { nome, json: JSON.stringify({ gerado_em: new Date().toISOString(), ...d }), csv: csvLancamentos(d) });
@@ -108,6 +122,7 @@ export default async function handler(req, res) {
         if (tgOk && i.avisos_ativos && (!forcar || forcar === 'avisos')) r.avisos = await avisos(i, d);
         if (tgOk && i.avisos_ativos && (!forcar || forcar === 'avisos' || forcar === 'cheque')) r.cheque = await chequeEspecial(i, d).catch((e) => { console.error('cheque', e); return 'erro: ' + e.message; });
         if (tgOk && i.avisos_ativos && (!forcar || forcar === 'checklist')) r.checklist = await checklist(i, forcar === 'checklist').catch((e) => { console.error('checklist', e); return 'erro: ' + e.message; });
+        if (tgOk && i.avisos_ativos && (!forcar || forcar === 'plano')) r.plano = await plano(i, d, forcar === 'plano').catch((e) => { console.error('plano', e); return 'erro: ' + e.message; });
         if (tgOk && i.relatorio_mensal && (hj.endsWith('-01') || forcar === 'relatorio')) {
           const ref = somarMesRef(mesDe(hj), -1);
           await enviarRelatorio({ user_id: i.user_id, token: i.telegram_token, drive_url: i.drive_url, drive_token: i.drive_token }, i.telegram_chat_id, ref);

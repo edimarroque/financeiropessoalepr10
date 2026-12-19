@@ -5,7 +5,7 @@ import { esc, brl, toast, modal, barra } from '../ui.js';
 import { linhas } from '../components/graficos.js';
 import { prefs, salvarPrefs } from '../prefs.js';
 import { meuInv, valorInvEm, aguardandoReinvestimento } from '../servicos/patrimonio.js';
-import { montarPlano, cfgPlano, projetarRenda, PADRAO_PLANO } from '../planejamento.js';
+import { montarPlano, cfgPlano, projetarRenda, PADRAO_PLANO, passosDoMes } from '../planejamento.js';
 
 const ehCofrinho = (i) => /cofrinho|caixinha/i.test(i.subtipo || '');
 const classeLP = (i) => (i.subtipo === 'FII' ? 'fii' : /a[cç][oõ]es|ETF|BDR|Stocks|REIT/i.test(i.subtipo || '') ? 'acoes' : i.classe === 'renda_fixa' ? 'rf' : null);
@@ -28,8 +28,9 @@ function dados() {
   const corretoras = new Set(S.contas.filter((c) => c.tipo === 'corretora' && c.ativo).map((c) => c.id));
   const rico = S.lancs.filter((l) => l.tipo === 'transferencia' && corretoras.has(l.conta_destino_id) && mesDe(l.data_movimento) === ref).reduce((s, l) => s + Number(l.valor), 0)
     + S.invOps.filter((o) => o.tipo === 'compra' && mesDe(o.data) === ref).reduce((s, o) => s + Number(o.valor || 0), 0);
+  const origem = S.contas.find((c) => c.id === cfg.contaOrigemId) || S.contas.find((c) => c.ativo && c.tipo === 'banco' && /sal[aá]rio/i.test(c.nome)) || null;
   return {
-    cfg, reservaInv, objetivosInv,
+    cfg, reservaInv, objetivosInv, origem, parado: carteira.parado,
     plano: montarPlano({ lancs: S.lancs, categorias: S.categorias, contas: S.contas, hojeIso: hj, cfg,
       reserva: reservaInv ? { nome: reservaInv.nome, saldo: valorInvEm(reservaInv) } : null,
       objetivos: objetivosInv ? { nome: objetivosInv.nome, saldo: valorInvEm(objetivosInv) } : null,
@@ -48,12 +49,35 @@ function statusDia(c, p) {
 }
 
 export function render(el, rerender) {
-  const { plano: p, reservaInv } = dados();
+  const D = dados();
+  const { plano: p, reservaInv } = D;
+  const passos = passosDoMes({ plano: p, origem: D.origem?.nome || 'sua conta', reservaNome: reservaInv?.nome, objetivosNome: D.objetivosInv?.nome,
+    parado: D.parado, marcas: D.cfg.marcas || {}, hojeIso: hoje() });
   const sim = { aporte: simulacao?.aporte ?? Math.round(p.fases[p.fases.length - 1].rico + p.fases[p.fases.length - 1].reserva), taxa: simulacao?.taxa ?? p.cfg.taxaReal, meta: simulacao?.meta ?? p.cfg.metaRenda };
   const pctReserva = p.metaReserva ? Math.min(1, p.saldoReserva / p.metaReserva) : 0;
   el.innerHTML = `
     <div class="plan-topo"><p class="dica">Plano montado com os seus dados: renda e gastos médios dos últimos ${p.med.meses} meses completos, saldo das caixinhas, carteira da Rico e proventos.</p>
       <button class="btn btn-peq" data-plan-ajustar>⚙️ Ajustar plano</button></div>
+
+    <section class="cartao-bloco passo-bloco" data-passos>
+      <div class="cab-lista"><h2>✅ ${p.fase.antes ? 'Antes de começar (agora em ' + esc(nomeMes(p.ref).toLowerCase()) + ')' : 'Passo a passo de ' + esc(nomeMes(p.ref).toLowerCase())}</h2>
+        <span class="passo-cont">${passos.filter((s) => s.feito).length} de ${passos.length} feitos</span></div>
+      ${p.fase.antes ? `<p class="dica">O plano mensal começa em <b>${esc(nomeMes(p.cfg.inicio).toLowerCase())}</b>. Faça estes passos uma vez só:</p>` : '<p class="dica">Faça a transferência no app do banco e depois toque em “✅ Fiz”. Se o app encontrar o aporte sozinho, ele marca para você.</p>'}
+      <div class="passos">${passos.map((s, k) => `
+        <div class="passo passo-${s.status}">
+          <div class="passo-dia">${s.dia ? `<small>dia</small><b>${s.dia}</b>` : `<b>${k + 1}</b>`}</div>
+          <div class="passo-meio">
+            <b>${s.icone} ${esc(s.titulo)}</b>
+            <p>${esc(s.texto)}</p>
+            ${s.compras?.length ? `<ul class="passo-compras">${s.compras.map((c) => `<li><span>${esc(c.nome)}</span><b>${brl(c.valor)}</b></li>`).join('')}</ul>` : ''}
+          </div>
+          <div class="passo-fim">
+            ${s.feito ? `<span class="selo bom">✅ ${s.manual ? 'feito ' + fmtData(s.quando).slice(0, 5) : 'encontrado no app'}</span>${s.manual ? ` <button class="btn btn-peq" data-passo-desfazer="${esc(s.chave)}">Desfazer</button>` : ''}`
+              : `${s.status === 'atrasado' ? `<span class="selo ruim">🔴 ${s.atraso} dia(s) de atraso</span>` : s.status === 'hoje' ? '<span class="selo neutro">⏳ é hoje</span>' : s.status === 'futuro' ? `<span class="selo neutro">dia ${s.dia}</span>` : ''}
+                 <button class="btn btn-primario btn-peq" data-passo-fiz="${esc(s.chave)}">✅ Fiz</button>`}
+          </div>
+        </div>`).join('')}</div>
+    </section>
 
     <section class="kpis">
       <div class="kpi kpi-rec"><small>Base do plano</small><b>${brl(p.base)}</b><span>${p.cfg.base === 'renda' ? 'salário + pró-labore' : 'salário Stefanini'} · média/mês</span></div>
@@ -63,19 +87,6 @@ export function render(el, rerender) {
     </section>
 
     <div class="grade2">
-      <section class="cartao-bloco span2" data-plan-mes>
-        <div class="cab-lista"><h2>📅 ${esc(nomeMes(p.ref))}: o que fazer em cada dia</h2></div>
-        ${p.fase.antes ? `<div class="aviso">O plano começa em <b>${esc(nomeMes(p.cfg.inicio).toLowerCase())}</b>. Até lá: reinvestir os <b>${brl(aguardandoReinvestimento().total)}</b> parados na Rico e criar a caixinha de objetivos.</div>` : ''}
-        <div class="plan-dias">${p.calendario.map((c) => `
-          <div class="plan-dia">
-            <span class="plan-num">${c.dia}</span>
-            <div class="plan-meio"><b>${esc(c.nome)}</b><small class="dica">${esc(c.onde)}</small></div>
-            <b class="plan-valor">${brl(c.valor)}</b>
-            <span class="plan-status">${statusDia(c, p)}</span>
-          </div>`).join('')}</div>
-        <p class="dica">O ✅ aparece sozinho quando há aporte na caixinha (botão ± do investimento) ou transferência/compra na Rico neste mês.</p>
-      </section>
-
       <section class="cartao-bloco">
         <h2>🪜 Subida aos poucos</h2>
         <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Fase</th><th>A partir de</th><th class="num">%</th><th class="num">Total/mês</th><th class="num opc">Reserva</th><th class="num opc">Objetivos</th><th class="num opc">Rico</th></tr></thead>
@@ -150,6 +161,14 @@ export function render(el, rerender) {
   desenharSim();
   el.querySelectorAll('[data-sim]').forEach((i) => i.oninput = () => { sim[i.dataset.sim] = i.value; simulacao = { ...sim }; desenharSim(); });
   el.querySelector('[data-plan-ajustar]').onclick = () => abrirAjuste(rerender);
+  const marcar = async (chave, sim) => {
+    const cfg = cfgPlano(prefs().planejamento); const marcas = { ...(cfg.marcas || {}) };
+    if (sim) marcas[chave] = { em: hoje() }; else delete marcas[chave];
+    await salvarPrefs({ planejamento: { ...(prefs().planejamento || {}), marcas } });
+    if (sim) toast('Passo marcado como feito.'); rerender();
+  };
+  el.querySelectorAll('[data-passo-fiz]').forEach((b) => b.onclick = () => marcar(b.dataset.passoFiz, true));
+  el.querySelectorAll('[data-passo-desfazer]').forEach((b) => b.onclick = () => marcar(b.dataset.passoDesfazer, false));
 }
 
 function abrirAjuste(rerender) {
@@ -166,6 +185,7 @@ function abrirAjuste(rerender) {
       <label>Alvo da carteira (%) — renda fixa · FIIs · ações<div class="linha3">${n('arf', cfg.alvo.rf)}${n('afii', cfg.alvo.fii)}${n('aac', cfg.alvo.acoes)}</div></label>
       <div class="linha2"><label>Caixinha da reserva<select name="resInv">${opt(cfg.reservaInvId || caixinhas.find((i) => /reserva/i.test(i.nome))?.id)}</select></label>
         <label>Caixinha de objetivos<select name="objInv">${opt(cfg.objetivosInvId)}</select></label></div>
+      <label>Conta de onde sai o dinheiro<select name="origem">${S.contas.filter((c) => c.ativo && c.tipo === 'banco' && !c.fora_patrimonio).map((c) => `<option value="${c.id}" ${(cfg.contaOrigemId ? c.id === cfg.contaOrigemId : /sal[aá]rio/i.test(c.nome)) ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
       <div class="linha3"><label>Reserva (meses de gastos) ${n('resMeses', cfg.reservaMeses, 'min="1" max="12"')}</label>
         <label>Dia da reserva ${n('diaRes', cfg.diaReserva, 'min="1" max="31"')}</label><label>Dia de investir ${n('diaInv', cfg.diaInvestir, 'min="1" max="31"')}</label></div>
       <div class="linha2"><label>Meta de renda passiva/mês ${n('meta', cfg.metaRenda, 'min="0" step="500"')}</label>
@@ -174,13 +194,13 @@ function abrirAjuste(rerender) {
       <div class="acoes"><button class="btn" data-padrao>Voltar ao padrão</button><span class="espaco"></span><button class="btn btn-primario" data-salvar>Salvar</button></div>
     </div>`, (m, fechar) => {
     const v = (k) => m.querySelector(`[name=${k}]`).value;
-    m.querySelector('[data-padrao]').onclick = async () => { await salvarPrefs({ planejamento: { ...PADRAO_PLANO } }); fechar(); toast('Plano voltou ao padrão.'); rerender(); };
+    m.querySelector('[data-padrao]').onclick = async () => { await salvarPrefs({ planejamento: { ...PADRAO_PLANO, marcas: cfg.marcas || {} } }); fechar(); toast('Plano voltou ao padrão.'); rerender(); };
     m.querySelector('[data-salvar]').onclick = async () => {
       const divisao = { reserva: +v('dres'), objetivos: +v('dobj'), rico: +v('drico') }, alvo = { rf: +v('arf'), fii: +v('afii'), acoes: +v('aac') };
       if (Math.abs(divisao.reserva + divisao.objetivos + divisao.rico - 100) > 0.01) return toast('A divisão do mês precisa somar 100%.', 'erro');
       if (Math.abs(alvo.rf + alvo.fii + alvo.acoes - 100) > 0.01) return toast('O alvo da carteira precisa somar 100%.', 'erro');
       await salvarPrefs({ planejamento: { ...cfg, base: v('base'), inicio: v('inicio') || cfg.inicio, fases: cfg.fases.map((_, i) => +v('fase' + i)), divisao, alvo,
-        reservaInvId: v('resInv') || null, objetivosInvId: v('objInv') || null, reservaMeses: +v('resMeses') || 3, diaReserva: +v('diaRes') || 5, diaInvestir: +v('diaInv') || 20,
+        reservaInvId: v('resInv') || null, objetivosInvId: v('objInv') || null, contaOrigemId: v('origem') || null, reservaMeses: +v('resMeses') || 3, diaReserva: +v('diaRes') || 5, diaInvestir: +v('diaInv') || 20,
         metaRenda: +v('meta') || 0, taxaReal: +v('taxa') || 0 } });
       simulacao = null; fechar(); toast('Plano salvo.'); rerender();
     };

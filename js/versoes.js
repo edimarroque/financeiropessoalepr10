@@ -1,6 +1,17 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.14', data: '2026-12-19', titulo: '✅ Passo a passo do mês',
+    novidades: [
+      '✅ O topo da aba Planejamento virou um “Passo a passo do mês” em frases simples: dia, de qual conta sai, para onde vai, quanto e o que comprar na Rico (renda fixa, FIIs ou ações, pela divisão alvo).',
+      'Cada passo tem o botão “✅ Fiz” (com Desfazer). Se o app encontrar o aporte sozinho (± da caixinha ou transferência/compra na Rico), ele marca “✅ encontrado no app”. Esquecido fica 🔴 com os dias de atraso.',
+      'Antes de o plano começar (dezembro/2026) aparecem os passos de uma vez só: reinvestir o dinheiro parado na Rico e criar a Caixinha de Objetivos.',
+      '✈️ Telegram: às 08:00 dos dias de aporte (5 e 20) e 2 dias depois, o bot lista só os passos que ainda estão sem ✅.',
+      '⚙️ Ajustar plano: escolha de qual conta sai o dinheiro (padrão: conta salário).',
+    ],
+    correcoes: ['Nenhum dado gravado foi alterado: as marcas ficam no seu perfil.'],
+  },
+  {
     versao: '1.6.12.13', data: '2026-12-19', titulo: '🎨 Títulos em faixa degradê',
     novidades: [
       '🎨 Todos os blocos do app ganharam o título numa faixa colorida em degradê (de cima para baixo), separando bem o título do conteúdo. A cor segue o tema escolhido em Personalizar.',

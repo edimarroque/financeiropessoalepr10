@@ -1045,3 +1045,21 @@ a.kpi.clicavel::before { content: "ver contas →"; }
 .cartao-bloco { box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px rgba(15, 23, 42, .07); }
 :root[data-tema="escuro"] .cartao-bloco { box-shadow: var(--sombra); }
 @media print { .cartao-bloco > h2:first-child, .cartao-bloco > .cab-lista:first-child { background: none; color: #000; border-bottom: 2px solid #ccc; } .cartao-bloco > .cab-lista:first-child h2 { color: #000; } }
+
+/* v1.6.12.13 — passo a passo do mês */
+.passo-bloco { border: 2px solid color-mix(in srgb, var(--acento) 35%, var(--borda)); }
+.passo-cont { font-weight: 700; color: var(--acento); }
+.passos { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.passo { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 14px; background: var(--cartao); }
+.passo-dia { width: 52px; height: 52px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--acento-claro); color: var(--acento); line-height: 1.05; }
+.passo-dia small { font-size: .65rem; text-transform: uppercase; font-weight: 700; letter-spacing: .05em; }
+.passo-dia b { font-size: 1.35rem; }
+.passo-meio p { margin: 3px 0 0; color: var(--texto); }
+.passo-compras { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.passo-compras li { display: flex; gap: 8px; align-items: baseline; background: var(--fundo-2); border-radius: 10px; padding: 6px 10px; font-size: .9rem; }
+.passo-fim { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.passo-feito { background: color-mix(in srgb, var(--verde) 6%, var(--cartao)); border-color: color-mix(in srgb, var(--verde) 30%, var(--borda)); }
+.passo-feito .passo-dia { background: color-mix(in srgb, var(--verde) 15%, transparent); color: var(--verde); }
+.passo-atrasado { border-color: color-mix(in srgb, var(--vermelho) 40%, var(--borda)); background: color-mix(in srgb, var(--vermelho) 4%, var(--cartao)); }
+@media (max-width: 640px) { .passo { grid-template-columns: 48px 1fr; } .passo-fim { grid-column: 1 / -1; justify-content: flex-start; } }
+.passo-cont { background: var(--cartao); color: var(--acento); padding: 3px 12px; border-radius: 99px; font-size: .85rem; border: 1px solid var(--borda); }

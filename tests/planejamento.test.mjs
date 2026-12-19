@@ -16,4 +16,11 @@ const lancs = ['2026-08', '2026-09', '2026-10', '2026-11'].flatMap((m) => [L('en
 const p = montarPlano({ lancs, categorias: cats, contas: [{ id: 'tk', fora_patrimonio: true }], hojeIso: '2026-12-19', cfg: {}, reserva: { nome: 'R', saldo: 2000 }, carteira: { rf: 0, fii: 0, acoes: 0, parado: 0 }, proventos12m: 120 });
 assert.equal(p.base, 5000, 'Ticket não entra no salário'); assert.equal(p.metaReserva, 12000); assert.equal(p.rendaAtual, 10);
 assert.ok(p.fase.antes && p.mesesRes > 0 && p.fimReserva > '2027-01');
+import { passosDoMes, textoPassosTelegram } from '../js/planejamento.js';
+const ps = passosDoMes({ plano: p, origem: 'conta salário', reservaNome: 'Reserva', parado: 500, marcas: {}, hojeIso: '2026-12-19' });
+assert.deepEqual(ps.map((s) => s.chave), ['2026-12|parado', '2026-12|criar-objetivos']);
+const p2 = montarPlano({ lancs, categorias: cats, contas: [], hojeIso: '2027-01-21', cfg: {}, reserva: { nome: 'R', saldo: 2000 }, carteira: { rf: 100, fii: 0, acoes: 0, parado: 0 }, proventos12m: 0, feitoNoMes: { reserva: 1e6 } });
+const ps2 = passosDoMes({ plano: p2, origem: 'conta salário', reservaNome: 'Reserva', parado: 0, marcas: { '2027-01|objetivos': { em: '2027-01-20' } }, hojeIso: '2027-01-21' });
+assert.deepEqual(ps2.map((s) => [s.chave.split('|')[1], s.feito, s.status]), [['reserva', true, 'feito'], ['objetivos', true, 'feito'], ['rico', false, 'atrasado']]);
+assert.match(textoPassosTelegram(ps2), /Rico/); assert.doesNotMatch(textoPassosTelegram(ps2), /Reserva/);
 console.log('planejamento OK');

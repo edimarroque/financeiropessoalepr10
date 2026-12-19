@@ -902,3 +902,18 @@ begin
 end $$;
 revoke execute on function public.srv_checklist(text, uuid) from public, authenticated;
 grant execute on function public.srv_checklist(text, uuid) to anon;
+
+-- v1.6.12.13: dados extras do Planejamento para o aviso do Telegram (api/cron.js)
+create or replace function public.srv_plano(p_segredo text, p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not privado.segredo_ok(p_segredo) then raise exception 'não autorizado'; end if;
+  return jsonb_build_object(
+    'historico', coalesce((select jsonb_agg(jsonb_build_object('investimento_id', h.investimento_id, 'data', h.data, 'tipo', h.tipo, 'aporte', h.aporte, 'valor_atual', h.valor_atual))
+      from public.investimentos_historico h where h.user_id = p_user and h.data >= (current_date - 400)), '[]'),
+    'operacoes', coalesce((select jsonb_agg(jsonb_build_object('data', o.data, 'tipo', o.tipo, 'valor', o.valor))
+      from public.investimentos_operacoes o where o.user_id = p_user and o.tipo in ('provento','compra') and o.data >= (current_date - 400)), '[]')
+  );
+end $$;
+revoke execute on function public.srv_plano(text, uuid) from public, authenticated;
+grant execute on function public.srv_plano(text, uuid) to anon;

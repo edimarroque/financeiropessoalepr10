@@ -12,7 +12,7 @@ export const PADRAO_PLANO = {
   reservaMeses: 3,
   metaRenda: 5000, taxaReal: 6, retirada: 0.5, // % ao ano acima da inflação; % ao mês de retirada sustentável
   diaReserva: 5, diaInvestir: 20,
-  reservaInvId: null, objetivosInvId: null,
+  reservaInvId: null, objetivosInvId: null, contaOrigemId: null,
 };
 
 export const cfgPlano = (c = {}) => ({ ...PADRAO_PLANO, ...(c || {}), divisao: { ...PADRAO_PLANO.divisao, ...(c?.divisao || {}) }, alvo: { ...PADRAO_PLANO.alvo, ...(c?.alvo || {}) } });
@@ -129,7 +129,7 @@ export function montarPlano(d) {
     }
   }
   const fimReserva = mesesRes != null ? somarMesRef(ref, mesesRes) : null;
-  const carteira = divisaoCarteira(d.carteira, cfg.alvo, mes.rico);
+  const carteira = divisaoCarteira(d.carteira, cfg.alvo, fase.antes ? 0 : mes.rico); // antes do início: só o dinheiro parado
   const inicialLP = arred(carteira.total + (d.carteira.parado || 0));
   const ultima = valoresDoMes(base, cfg.fases[cfg.fases.length - 1], cfg.divisao);
   const proj = projetarRenda({
@@ -147,3 +147,87 @@ export function montarPlano(d) {
 
 /** Data do último dia do mês ref (para filtros) */
 export const fimDoMes = (ref) => { const { y, m } = partes(ref + '-01'); return montar(y, m, 31); };
+
+/**
+ * v1.6.12.13: passos do mês em linguagem simples, com ✅ automático (aporte encontrado no app) ou manual ("✅ Fiz").
+ * x = { plano (montarPlano), origem (nome da conta), reservaNome, objetivosNome, parado, marcas, hojeIso }
+ * Retorna [{ chave, dia, icone, titulo, texto, valor, compras?, feito, quando, manual, status }]
+ */
+export function passosDoMes(x) {
+  const p = x.plano, ref = p.ref, hj = x.hojeIso, dia = Number(hj.slice(8, 10));
+  const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const marcas = x.marcas || {};
+  const compras = p.carteira.linhas.filter((l) => l.sugestao >= 1).map((l) => ({ nome: l.nome, valor: l.sugestao }));
+  const passos = [];
+  if (p.fase.antes) {
+    if ((x.parado || 0) >= 1) passos.push({ chave: `${ref}|parado`, dia: null, icone: '📈', titulo: 'Reinvestir o dinheiro parado na Rico',
+      texto: `Na Rico você tem ${brl(x.parado)} parados. Compre:`, valor: x.parado, compras, auto: 0 });
+    passos.push({ chave: `${ref}|criar-objetivos`, dia: null, icone: '🎯', titulo: 'Criar a Caixinha de Objetivos',
+      texto: 'No Mercado Pago, crie uma caixinha “Objetivos”. No app, cadastre em Patrimônio → Investimentos (tipo Cofrinho/Caixinha) e escolha em ⚙️ Ajustar plano.',
+      valor: 0, auto: x.objetivosNome ? 1 : 0 });
+  } else {
+    const c = p.calendario;
+    const r = c.find((k) => k.destino === 'reserva'), o = c.find((k) => k.destino === 'objetivos'), ri = c.find((k) => k.destino === 'rico');
+    if (r) passos.push({ chave: `${ref}|reserva`, dia: r.dia, icone: '🛟', titulo: 'Reserva de emergência',
+      texto: `Transfira ${brl(r.valor)} da ${x.origem} para a ${x.reservaNome || 'caixinha da reserva'}.`, valor: r.valor, auto: r.feito >= r.valor - 0.01 ? r.feito : 0 });
+    if (o) passos.push({ chave: `${ref}|objetivos`, dia: o.dia, icone: '🎯', titulo: 'Caixinha de objetivos',
+      texto: `Transfira ${brl(o.valor)} da ${x.origem} para a ${x.objetivosNome || 'Caixinha de Objetivos (crie no Mercado Pago)'}.`, valor: o.valor, auto: o.feito >= o.valor - 0.01 ? o.feito : 0 });
+    if (ri) passos.push({ chave: `${ref}|rico`, dia: ri.dia, icone: '📈', titulo: 'Longo prazo na Rico',
+      texto: `Transfira ${brl(ri.valor)} da ${x.origem} para a Rico. Com o saldo que já está lá (proventos), compre:`, valor: ri.valor, compras, auto: ri.feito >= ri.valor - 0.01 ? ri.feito : 0 });
+  }
+  return passos.map((s) => {
+    const m = marcas[s.chave];
+    const feito = !!m || s.auto > 0;
+    let status = 'feito';
+    if (!feito) status = s.dia == null ? 'agora' : dia < s.dia ? 'futuro' : dia === s.dia ? 'hoje' : 'atrasado';
+    return { ...s, feito, manual: !!m, quando: m?.em || null, status, atraso: status === 'atrasado' ? dia - s.dia : 0 };
+  });
+}
+
+/** Texto do aviso do Telegram com os passos pendentes até hoje */
+export function textoPassosTelegram(passos) {
+  const pend = passos.filter((s) => !s.feito && s.status !== 'futuro');
+  if (!pend.length) return '';
+  const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const e = (t) => String(t ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  return `🧭 <b>Plano do mês</b>\n${pend.map((s) => `${s.icone} ${e(s.texto)}${s.compras?.length ? '\n   ' + s.compras.map((c) => `${e(c.nome)}: ${brl(c.valor)}`).join(' · ') : ''}`).join('\n')}\n\nDepois toque em “✅ Fiz” no app (Patrimônio → Planejamento).`;
+}
+
+/**
+ * Plano no servidor (aviso do Telegram), sem o estado do navegador.
+ * d = srv_dados (perfil, contas, categorias, lancamentos, investimentos) · x = srv_plano (historico, operacoes)
+ */
+export function passosNoServidor(d, x, hojeIso, saldoConta) {
+  const cfg = cfgPlano(d.perfil?.preferencias?.planejamento);
+  const meus = (d.investimentos || []).filter((i) => i.ativo && !i.terceiro);
+  const cofr = (i) => /cofrinho|caixinha/i.test(i.subtipo || '');
+  const reservaInv = meus.find((i) => i.id === cfg.reservaInvId) || meus.find((i) => cofr(i) && /reserva/i.test(i.nome)) || null;
+  const objetivosInv = meus.find((i) => i.id === cfg.objetivosInvId) || null;
+  const hist = x.historico || [];
+  const valorAprox = (inv) => {
+    if (!inv) return 0;
+    const hs = hist.filter((h) => h.investimento_id === inv.id).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+    const ultSaldo = [...hs].reverse().find((h) => h.tipo === 'saldo');
+    const base = ultSaldo ? Number(ultSaldo.valor_atual) : Number(inv.valor_atual) || 0;
+    return base + hs.filter((h) => h.tipo === 'aporte' && (!ultSaldo || h.data > ultSaldo.data)).reduce((s, h) => s + Number(h.aporte || 0), 0);
+  };
+  const classe = (i) => (i.subtipo === 'FII' ? 'fii' : /a[cç][oõ]es|ETF|BDR|Stocks|REIT/i.test(i.subtipo || '') ? 'acoes' : i.classe === 'renda_fixa' ? 'rf' : null);
+  const corretoras = (d.contas || []).filter((c) => c.ativo && c.tipo === 'corretora');
+  const carteira = { rf: 0, fii: 0, acoes: 0, parado: corretoras.reduce((s, c) => s + Math.max(0, saldoConta(c, d.lancamentos, hojeIso)), 0) };
+  for (const i of meus) { if (cofr(i)) continue; const k = classe(i); if (k) carteira[k] += Number(i.valor_atual) || 0; }
+  const ref = mesDe(hojeIso), umAno = new Date(Date.parse(hojeIso) - 365 * 86400000).toISOString().slice(0, 10);
+  const ops = x.operacoes || [];
+  const aporteNoMes = (inv) => (inv ? hist.filter((h) => h.investimento_id === inv.id && h.tipo === 'aporte' && mesDe(h.data) === ref && Number(h.aporte) > 0).reduce((s, h) => s + Number(h.aporte), 0) : 0);
+  const ids = new Set(corretoras.map((c) => c.id));
+  const rico = (d.lancamentos || []).filter((l) => l.tipo === 'transferencia' && ids.has(l.conta_destino_id) && mesDe(l.data_movimento) === ref).reduce((s, l) => s + Number(l.valor), 0)
+    + ops.filter((o) => o.tipo === 'compra' && mesDe(o.data) === ref).reduce((s, o) => s + Number(o.valor || 0), 0);
+  const plano = montarPlano({ lancs: d.lancamentos || [], categorias: d.categorias || [], contas: d.contas || [], hojeIso, cfg,
+    reserva: reservaInv ? { nome: reservaInv.nome, saldo: valorAprox(reservaInv) } : null, objetivos: objetivosInv ? { nome: objetivosInv.nome, saldo: valorAprox(objetivosInv) } : null,
+    carteira, proventos12m: ops.filter((o) => o.tipo === 'provento' && o.data > umAno).reduce((s, o) => s + Number(o.valor || 0), 0),
+    feitoNoMes: { reserva: aporteNoMes(reservaInv), objetivos: aporteNoMes(objetivosInv), rico } });
+  const origem = (d.contas || []).find((c) => c.id === cfg.contaOrigemId) || (d.contas || []).find((c) => c.ativo && c.tipo === 'banco' && /sal[aá]rio/i.test(c.nome));
+  const passos = passosDoMes({ plano, origem: origem?.nome || 'sua conta', reservaNome: reservaInv?.nome, objetivosNome: objetivosInv?.nome, parado: carteira.parado, marcas: cfg.marcas || {}, hojeIso });
+  const dia = Number(hojeIso.slice(8, 10));
+  const diaDeAvisar = !plano.fase.antes && [cfg.diaReserva, cfg.diaInvestir].some((x0) => dia === x0 || dia === x0 + 2);
+  return { plano, passos, diaDeAvisar };
+}
