@@ -1,6 +1,15 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.4', data: '2026-12-18', titulo: 'Leitura de PDF: modelos do Google atualizados',
+    novidades: [],
+    correcoes: [
+      '📄 O Google desligou o modelo gemini-2.5-flash (era a 2ª opção da leitura) e os modelos principais estão lentos ou lotados. A leitura agora usa o gemini-3.5-flash-lite como 2ª opção (indicado pelo próprio Google) e o Flash-Lite como reserva final.',
+      'Corrigido um erro da v1.6.12.3: a reserva Flash-Lite recusava o pedido (“invalid argument”). Agora, se um modelo recusar o ajuste de raciocínio, o app repete o pedido sem ele. O mesmo vale para o Assistente e o bot do Telegram.',
+      'Nenhum dado já gravado foi alterado.',
+    ],
+  },
+  {
     versao: '1.6.12.3', data: '2026-12-18', titulo: 'Leitura de faturas em PDF volta a funcionar de primeira',
     novidades: [],
     correcoes: [

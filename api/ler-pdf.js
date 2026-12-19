@@ -11,7 +11,9 @@
 
 const SUPABASE_URL = 'https://sqkvmpuhtsjeabmjdvgc.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxa3ZtcHVodHNqZWFibWpkdmdjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyMjI1NDAsImV4cCI6MjExMDc5ODU0MH0.8ASaYhS-lFDWVrvcAnqndClmiJV45tvCeW1S4YvyHCQ';
-const MODELOS_PADRAO = 'gemini-3.6-flash,gemini-2.5-flash,gemini-flash-latest';
+// v1.6.12.4: o Google desligou o gemini-2.5-flash (404) e o 3.6-flash/flash-latest estão lentos ou lotados (503);
+// o 3.5-flash-lite (indicado pelo próprio Google no erro) entra logo em seguida.
+const MODELOS_PADRAO = 'gemini-3.6-flash,gemini-3.5-flash-lite,gemini-flash-latest';
 const TIPOS_ACEITOS = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
 const REGRAS_COMUNS =
@@ -98,7 +100,7 @@ const pausa = new Map();           // modelo → até quando vai para o fim da f
 
 /** Ajuste de raciocínio por família: 2.5 e Lite aceitam thinkingBudget 0; os 3.x aceitam thinkingLevel 'low'. */
 export function ajustePensar(modelo) {
-  return /lite|2\.5/.test(modelo) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
+  return /(^|-)2\.5-/.test(modelo) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
 }
 
 async function chamarGemini(prompt, arquivos, apiKey) {
@@ -156,7 +158,7 @@ async function chamarGemini(prompt, arquivos, apiKey) {
       ultimoErro = `${modelo} HTTP ${r.status}: ${txt}`;
       console.warn('ler-pdf', ultimoErro);
       if (r.status === 401 || r.status === 403) { const e = new Error('A chave do Gemini foi recusada. Confira GEMINI_API_KEY na Vercel.'); e.status = 502; throw e; }
-      if (r.status === 400 && pensar && /think/i.test(txt)) { pensar = false; continue; } // modelo não aceita o ajuste: repete sem ele
+      if (r.status === 400 && pensar) { pensar = false; continue; } // v1.6.12.4: 400 genérico ("invalid argument") = ajuste de raciocínio recusado: repete sem ele
       outros++;
       if (r.status === 429) pausa.set(modelo, Date.now() + 15 * 60 * 1000);
       if (r.status >= 500 && tentativa === 1) { await esperar(Math.min(1500, Math.max(0, TEMPO_MAX - (Date.now() - inicio) - 5000))); continue; }

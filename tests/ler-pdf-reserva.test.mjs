@@ -34,3 +34,21 @@ chamados.length = 0; t0 = Date.now();
 r = await chamar();
 assert.equal(r.code, 200); assert.equal(chamados[0].modelo, 'bom'); assert.ok(Date.now() - t0 < 2000);
 console.log('ler-pdf-reserva: ok');
+
+// v1.6.12.4: modelo que recusa o ajuste de raciocínio com 400 genérico → repete sem ele e lê
+{
+  process.env.GEMINI_MODELS = 'chato';
+  const { default: h2 } = await import('../api/ler-pdf.js?r2');
+  const vistos = [];
+  globalThis.fetch = async (url, op = {}) => {
+    if (String(url).includes('/auth/v1/user')) return new Response('{}', { status: 200 });
+    const gc = JSON.parse(op.body).generationConfig;
+    vistos.push(!!gc.thinkingConfig);
+    if (gc.thinkingConfig) return new Response('{"error":{"code":400,"message":"Request contains an invalid argument."}}', { status: 400 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"lancamentos":[]}' }] } }] }), { status: 200 });
+  };
+  const res = { code: 0, body: null, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+  await h2({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { tipo: 'cartao', arquivos: [{ mimeType: 'application/pdf', data: 'AAAA' }] } }, res);
+  assert.equal(res.code, 200); assert.equal(res.body.modelo, 'chato'); assert.deepEqual(vistos, [true, false]);
+  console.log('ler-pdf 400 sem raciocínio: ok');
+}

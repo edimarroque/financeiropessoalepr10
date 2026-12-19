@@ -38,5 +38,6 @@ assert.equal(r.code, 503); assert.equal(r.body.tempo, true); assert.ok(Date.now(
 const { ajustePensar } = await import('../api/ler-pdf.js');
 assert.deepEqual(ajustePensar('gemini-3.6-flash'), { thinkingLevel: 'low' });
 assert.deepEqual(ajustePensar('gemini-2.5-flash'), { thinkingBudget: 0 });
-assert.deepEqual(ajustePensar('gemini-flash-lite-latest'), { thinkingBudget: 0 });
+assert.deepEqual(ajustePensar('gemini-flash-lite-latest'), { thinkingLevel: 'low' });
+assert.deepEqual(ajustePensar('gemini-3.5-flash-lite'), { thinkingLevel: 'low' });
 console.log('ler-pdf: ok');

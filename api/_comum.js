@@ -76,7 +76,7 @@ export async function gemini(partes, { schema = null, sistema = null, temperatur
   const gc = { temperature: temperatura, ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}) };
   // v1.6.9.1: modelos que "pensam" demoravam mais de 25 s com os dados do bot e nada voltava. Pensar pouco = resposta rápida.
   const corpoDe = (modelo, pensar) => JSON.stringify({ ...base, generationConfig: pensar
-    ? { ...gc, thinkingConfig: /lite/.test(modelo) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' } } : gc });
+    ? { ...gc, thinkingConfig: /(^|-)2\.5-/.test(modelo) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' } } : gc });
   const limite = agora + PRAZO_IA_MS;
   let cota = 0, ocupado = 0, demorou = 0, ultimoErro = '';
   for (let i = 0; i < modelos.length; i++) {
@@ -115,7 +115,7 @@ export async function gemini(partes, { schema = null, sistema = null, temperatur
       const txt = (await r.text()).slice(0, 300);
       ultimoErro = `${modelo} HTTP ${r.status}`;
       if (r.status === 401 || r.status === 403) throw new ErroHttp(502, 'A chave do Gemini foi recusada. Confira GEMINI_API_KEY na Vercel.');
-      if (r.status === 400 && pensar && /think/i.test(txt)) { pensar = false; continue; } // modelo não aceita o ajuste de raciocínio: repete sem ele
+      if (r.status === 400 && pensar) { pensar = false; continue; } // modelo não aceita o ajuste de raciocínio: repete sem ele
       if (r.status === 404 || r.status === 400) { console.warn('gemini', modelo, r.status, txt); break; }
       if (r.status === 429) { cota++; pausa.set(modelo, Date.now() + 15 * 60 * 1000); break; } // cota acabou: não insiste, passa para o próximo
       ocupado++;
