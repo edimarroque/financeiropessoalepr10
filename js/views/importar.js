@@ -9,7 +9,7 @@ import { esc, brl, toast, confirmar, comCarregando } from '../ui.js';
 import { sugerir } from '../categorizar.js';
 import { chamarApi, paraBase64 } from '../servicos/api.js';
 import { statusConferencia } from '../importacoes.js';
-import { lerCSV, lerOFX, textoDoPDF, itensDaFatura, lerPdfComIA, lerImagensComIA, decodificar, normDesc, chavesDesc, mesmaDescricao } from '../import/parsers.js';
+import { lerCSV, lerOFX, textoDoPDF, itensDaFatura, lerPdfComIA, lerImagensComIA, decodificar, normDesc, chavesDesc, mesmaDescricao, cartaoNoNomeArquivo } from '../import/parsers.js';
 
 // estado da importação em andamento
 let imp = null;
@@ -139,7 +139,12 @@ function renderInicio(el) {
     el.querySelector('[data-nome]').textContent = imgs.length > 1 ? `📸 ${imgs.length} prints: ${imgs.map((x) => x.name).join(', ')}` : `${imgs.length ? '📸 Print' : 'Arquivo'}: ${arquivo.name} (${(arquivo.size / 1024).toFixed(0)} KB)`;
     // sugere destino pelo tipo do arquivo
     if (ext === 'ofx') { const o = selDest.querySelector('option[value^="conta:"]'); if (o) selDest.value = o.value; }
-    if (ext === 'pdf') { const o = selDest.querySelector('option[value^="cartao:"]'); if (o) selDest.value = o.value; }
+    if (ext === 'pdf') {
+      // v1.6.12.5: escolhe o cartão cujo nome aparece no nome do arquivo (ex.: "fatura-xp-...pdf" → Cartão XP); senão o primeiro
+      const ops = [...selDest.querySelectorAll('option[value^="cartao:"]')];
+      const o = ops.find((op) => cartaoNoNomeArquivo(op.textContent, nome)) || ops[0];
+      if (o) selDest.value = o.value;
+    }
     dest.hidden = false;
     opcoesVenc(); visibilidade();
     if (origem) dest.scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -240,7 +240,7 @@ function detectarColunas(itens, largura) {
 }
 
 const RX_ITEM = /^(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\s+(.+?)\s+(-\s*)?(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*,\d{2})(\s*-)?$/;
-const RX_IGNORAR = /(PAGAMENTO\s+(EFETUADO|RECEBIDO|DE FATURA)|PAGTO\s+FATURA|SALDO\s+ANTERIOR|TOTAL\s+D|LIMITE|ENCARGOS\s+DO\s+PR|JUROS\s+DO\s+PR|PAGAMENTO\s+M[IÍ]NIMO)/i;
+const RX_IGNORAR = /(PAGAMENTOS?\s+(EFETUADO|RECEBIDO|DE FATURA|VALIDOS?)|PAGTO\s+FATURA|SALDO\s+ANTERIOR|TOTAL\s+D|LIMITE|ENCARGOS\s+DO\s+PR|JUROS\s+DO\s+PR|PAGAMENTO\s+M[IÍ]NIMO)/i;
 
 /**
  * Lê itens "dd/mm DESCRIÇÃO [nn/nn] valor" de qualquer fatura.
@@ -543,6 +543,28 @@ async function pdfTemSenha(buf) {
   }
 }
 
+/**
+ * v1.6.12.5: na fatura de cartão, compras são despesa (sinal -1). Alguns modelos (ex.: 3.5-flash-lite) devolvem os valores
+ * como estão impressos (compras positivas). Se, sem contar pagamentos/linhas a ignorar, os créditos passam das despesas,
+ * a leitura veio invertida. Separado para os testes.
+ */
+export function sinaisInvertidos(linhas) {
+  let credito = 0, despesa = 0;
+  for (const l of linhas) {
+    if (l.ignorarSugerido) continue;
+    if (l.sinal > 0) credito += l.valor; else despesa += l.valor;
+  }
+  return credito > despesa;
+}
+
+/** v1.6.12.5: o nome do cartão (sem "Cartão", emojis e acentos) aparece no nome do arquivo? ex.: "Cartão XP" × "fatura-dezembro-xp-15-12.pdf" */
+export function cartaoNoNomeArquivo(nomeCartao, nomeArquivo) {
+  const arq = ` ${semAcento(String(nomeArquivo || '')).toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  const palavras = semAcento(String(nomeCartao || '')).toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ')
+    .filter((w) => w.length >= 2 && !/^(cartao|cartoes|credito|de|do|da|visa|master|mastercard|elo|final|\d+)$/.test(w));
+  return palavras.some((w) => arq.includes(` ${w} `));
+}
+
 /** Separado para os testes: transforma a resposta da IA no formato de importação */
 export function converterRespostaIA(j, tipo) {
   const avisos = [];
@@ -566,6 +588,10 @@ export function converterRespostaIA(j, tipo) {
     });
   });
   if (!linhas.length) avisos.unshift('A IA não encontrou lançamentos neste arquivo.');
+  if (tipo === 'cartao' && sinaisInvertidos(linhas)) {
+    linhas.forEach((l) => { l.sinal = -l.sinal; });
+    avisos.push('A IA devolveu os valores com o sinal da fatura (compras positivas). O app corrigiu: compras viraram despesa e créditos/estornos viraram crédito.');
+  }
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
   const ini = num(j.saldoInicial), fim = num(j.saldoFinal);
   return {

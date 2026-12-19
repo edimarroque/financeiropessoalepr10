@@ -26,7 +26,8 @@ const PROMPT_CARTAO =
   'Extraia cada lançamento: compras à vista e parceladas, anuidade, tarifas, IOF (inclusive de compras internacionais e IOF rotativo), ' +
   'juros (mora, rotativo, refinanciamento/parcelamento de fatura), multas contratuais e demais encargos, inclusive os que aparecem no final do documento. ' +
   'IGNORE: subtotais, totais por cartão, pagamento(s) da fatura anterior, saldo anterior, limites, resumos e simulações de parcelamento. ' +
-  'Compras e encargos com valor NEGATIVO; estornos e créditos lançados nesta fatura com valor POSITIVO. ' +
+  'SINAL (importante): na fatura as compras aparecem impressas como valores positivos, mas aqui devolva compras, IOF, juros, tarifas e encargos com valor NEGATIVO ' +
+  '(ex.: compra de 129,20 → -129.2); só estornos e créditos lançados nesta fatura (os que aparecem com sinal de menos ou como crédito) vão com valor POSITIVO. ' +
   "Parcelas: se houver 'X/Y' ou 'X de Y', preencha parcelaAtual=X e parcelaTotal=Y; senão null. " +
   'Use o ano correto de cada data considerando o vencimento (compra de dezembro numa fatura que vence em janeiro é do ano anterior). ' +
   'portador = nome impresso do cartão (titular ou adicional) de cada bloco. ' +

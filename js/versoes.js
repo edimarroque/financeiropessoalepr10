@@ -1,6 +1,17 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.5', data: '2026-12-19', titulo: 'Fatura de cartão lida com o sinal certo',
+    novidades: [
+      '💳 Ao escolher um PDF, o app sugere o cartão pelo nome do arquivo (ex.: “fatura-dezembro-xp-….pdf” → Cartão XP), em vez de sempre o primeiro da lista.',
+    ],
+    correcoes: [
+      '📄 Desde a v1.6.12.4 a fatura podia vir com tudo invertido: compras como “Estorno/crédito” e o pagamento da fatura anterior como despesa. O modelo reserva (gemini-3.5-flash-lite) copiava os valores com o sinal impresso na fatura. Agora o app confere: se os créditos passam das despesas, ele desvira os sinais sozinho e avisa na prévia.',
+      'A linha “Pagamentos Validos Normais” da XP passa a vir desmarcada, como os outros pagamentos de fatura.',
+      'Nenhum dado já gravado foi alterado.',
+    ],
+  },
+  {
     versao: '1.6.12.4', data: '2026-12-18', titulo: 'Leitura de PDF: modelos do Google atualizados',
     novidades: [],
     correcoes: [
