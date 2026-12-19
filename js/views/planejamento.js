@@ -115,7 +115,7 @@ export function render(el, rerender) {
             <div class="plan-trilho"><span class="plan-atual-b" style="width:${Math.min(100, l.pct).toFixed(1)}%"></span><i class="plan-alvo" style="left:${l.alvo}%"></i></div>
             <small class="dica">Próximo aporte: <b>${brl(l.sugestao)}</b></small>
           </div>`).join('')}</div>
-        <p class="dica">A sugestão do próximo aporte já inclui o dinheiro parado na Rico (${brl(aguardandoReinvestimento().total)}) e o aporte do mês (${brl(p.mes.rico)}).</p>
+        <p class="dica">A sugestão do próximo aporte já inclui o dinheiro parado na Rico (${brl(aguardandoReinvestimento().total)})${p.fase.antes ? '' : ` e o aporte do mês (${brl(p.mes.rico)})`}.</p>
       </section>
 
       <section class="cartao-bloco span2" data-plan-renda>
