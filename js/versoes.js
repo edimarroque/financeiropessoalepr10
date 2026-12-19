@@ -1,6 +1,19 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.6', data: '2026-12-19', titulo: '🔍 Análise: confira se está tudo certo',
+    novidades: [
+      '🔍 Onde perco dinheiro ganhou a seção “Análise”: uma lista de casos para você conferir. Ela mostra duplicidades (mesma cobrança 2× ou a mesma assinatura mais de uma vez no mês, como a Netflix), reajustes (ex.: Netflix de 20,90 para 25,90), cobranças novas que começaram a se repetir, lugares nunca vistos com valor alto, valores muito acima do costume, cobranças-teste de ~R$ 1 no cartão e parcelas repetidas ou depois do fim.',
+      'Cada caso mostra os lançamentos lado a lado (data, nome original do banco, cartão/conta e valor) e o motivo do alerta. Filtros por grupo e “só cartões de crédito”.',
+      'Botões só de acompanhamento: ✅ É isso mesmo (não aponta mais, nem nos meses seguintes), ⚠️ Vou contestar (vai para “Em contestação”, com nota e valor em disputa; destaca se passar de 30 dias) e ✔️ Resolvido (com nota). Tudo tem ↩️ Desfazer.',
+      'No Painel, uma faixa avisa quantos pontos há para conferir.',
+    ],
+    correcoes: [
+      'A seção nunca bloqueia importação e os botões nunca alteram, apagam ou criam lançamentos — só guardam o status de cada caso no seu perfil.',
+      'Nenhum dado já gravado foi alterado.',
+    ],
+  },
+  {
     versao: '1.6.12.5', data: '2026-12-19', titulo: 'Fatura de cartão lida com o sinal certo',
     novidades: [
       '💳 Ao escolher um PDF, o app sugere o cartão pelo nome do arquivo (ex.: “fatura-dezembro-xp-….pdf” → Cartão XP), em vez de sempre o primeiro da lista.',

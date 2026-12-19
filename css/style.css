@@ -849,3 +849,32 @@ details.cartao-bloco > summary { cursor: pointer; }
 }
 .cb-linha { grid-template-columns: 96px minmax(0, 1fr) 104px; }
 @media (max-width: 760px) { .cb-linha { grid-template-columns: 82px minmax(0, 1fr) 92px; } }
+
+/* v1.6.12.6: seção Análise em Onde perco dinheiro */
+.analise .abas { margin-top: 6px; }
+.filtros-analise { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.chip-sel { background: var(--acento-claro); border-color: var(--acento); color: var(--acento); font-weight: 650; }
+.chk-analise { display: inline-flex; gap: 6px; align-items: center; font-size: .84rem; color: var(--suave); margin-left: auto; cursor: pointer; }
+.lista-casos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 12px; }
+.caso-analise { border: 1px solid var(--borda); border-radius: 14px; padding: 12px 14px; background: var(--cartao); min-width: 0; }
+.caso-analise.caso-antigo { border-color: var(--vermelho); }
+.caso-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.caso-grupo { font-size: .74rem; color: var(--suave); font-weight: 650; text-transform: uppercase; letter-spacing: .02em; width: 100%; }
+.caso-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caso-motivo { margin: 6px 0 8px; font-size: .88rem; }
+.caso-lancs { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.caso-lancs td { padding: 4px 6px 4px 0; border-top: 1px solid var(--borda); vertical-align: top; }
+.caso-lancs td:first-child { white-space: nowrap; color: var(--suave); }
+.caso-lancs td:last-child { text-align: right; white-space: nowrap; }
+.caso-lancs .btn-link { text-align: left; padding: 0; word-break: break-word; }
+.caso-orig { color: var(--suave); white-space: nowrap; }
+.caso-status { font-size: .8rem; color: var(--suave); margin: 8px 0 0; }
+.caso-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.caso-nota { flex: 1 1 180px; min-width: 0; padding: 6px 10px; border: 1px solid var(--borda); border-radius: 9px; background: var(--fundo, transparent); color: var(--texto); font: inherit; font-size: .82rem; }
+.caso-acoes .btn { font-size: .76rem; white-space: nowrap; }
+.aviso-analise { background: color-mix(in srgb, var(--acento) 7%, var(--cartao)); }
+.aviso-analise small { color: var(--acento); }
+@media (max-width: 560px) { .lista-casos { grid-template-columns: 1fr; } .chk-analise { margin-left: 0; } .caso-orig { display: none; } }
+.aviso-analise { border-color: color-mix(in srgb, var(--acento) 22%, var(--borda)); }
+.chk-analise input { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--acento); }
+.caso-acoes .caso-nota { flex: 1 1 100%; }

@@ -13,7 +13,7 @@ import { emReais, moedaFmt } from '../servicos/cotacao.js';
 import { modal, toast, comCarregando, numero } from '../ui.js';
 import * as db from '../db.js';
 import { recarregarCadastros, recarregarLancamentos } from '../state.js';
-import { perdidoNoPeriodo } from './perdas.js';
+import { perdidoNoPeriodo, casosNoPeriodo } from './perdas.js';
 import { TIPOS_PERDA } from '../perdas.js';
 
 function saudacao() {
@@ -58,6 +58,7 @@ export function render(el) {
   const estouradas = orc.filter((o) => o.nivel === 'estourou'), atencao = orc.filter((o) => o.nivel === 'atencao');
 
   const perd = perdidoNoPeriodo();
+  const casos = casosNoPeriodo();
   const perdTipos = Object.keys(TIPOS_PERDA).map((t) => [t, perd.itens.filter((i) => i.tipo === t).reduce((s, i) => s + i.valor, 0)]).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
   el.innerHTML = `
     <div class="topo-tela">
@@ -80,6 +81,7 @@ export function render(el) {
     </section>
 
     ${perd.total > 0 ? `<a class="aviso-perdas" href="#/perdas" data-perdas>🕳️ <span>Você perdeu <b>${brl(perd.total)}</b> neste período com ${perdTipos.slice(0, 3).map(([t, v]) => `${TIPOS_PERDA[t].nome.toLowerCase()} (${brl(v)})`).join(', ')}${perdTipos.length > 3 ? '…' : ''}.</span><small>ver onde →</small></a>` : ''}
+    ${casos.abertos.length || casos.contestar.length ? `<a class="aviso-perdas aviso-analise" href="#/perdas" data-analise-painel>🔍 <span><b>${casos.abertos.length}</b> ponto(s) para conferir neste período (duplicidades, reajustes, cobranças novas…)${casos.contestar.length ? ` · ${casos.contestar.length} em contestação (${brl(casos.emDisputa)})` : ''}.</span><small>analisar →</small></a>` : ''}
 
     <div class="grade-painel">
       <section class="cartao-bloco">
