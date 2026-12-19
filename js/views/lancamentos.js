@@ -7,7 +7,7 @@ import { periodoHTML, ligarPeriodo, noPeriodo, rotuloPeriodo } from '../componen
 import { esc, brl, toast, confirmar } from '../ui.js';
 import { abrirFormLancamento } from './form-lancamento.js';
 
-const filtros = { tipo: '', categoria: '', origem: '', situacao: '', texto: '', tag: '', lote: '', de: '', ate: '' };
+const filtros = { tipo: '', categoria: '', origem: '', situacao: '', texto: '', tag: '', lote: '', de: '', ate: '', grupo: '' };
 // v1.6.7: categoria especial “Sem categoria” (receitas e despesas que ainda não foram classificadas)
 export const SEM_CATEGORIA = '__sem__';
 
@@ -16,6 +16,22 @@ window.addEventListener('filtro-lote', (e) => {
   Object.keys(filtros).forEach((k) => filtros[k] = '');
   filtros.lote = e.detail || '';
 });
+
+// v1.6.12.8: qualquer número/categoria com data-ir-lanc="tipo=saida&categoria=…&grupo=…&situacao=…" abre a lista já filtrada
+export function irParaLancamentos(params) {
+  Object.keys(filtros).forEach((k) => filtros[k] = '');
+  for (const [k, v] of new URLSearchParams(params)) if (k in filtros) filtros[k] = v;
+  if (location.hash === '#/lancamentos') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '#/lancamentos';
+}
+function cliqueIr(e) {
+  const a = e.target.closest?.('[data-ir-lanc]');
+  if (!a || (e.type === 'keydown' && e.key !== 'Enter')) return;
+  const dentro = e.target.closest('button, a, select, input');
+  if (dentro && dentro !== a && a.contains(dentro)) return; // botão/link dentro do cartão tem ação própria
+  e.preventDefault(); irParaLancamentos(a.dataset.irLanc);
+}
+document.addEventListener('click', cliqueIr);
+document.addEventListener('keydown', cliqueIr);
 
 // vindo do Painel: abre a lista já filtrada pela categoria clicada
 window.addEventListener('filtro-categoria', (e) => {
@@ -45,6 +61,7 @@ function passaFiltro(l) {
   } else if (!noPeriodo(l.data_pagamento)) return false;
   if (filtros.tag && !(l.tags || []).includes(filtros.tag)) return false;
   if (filtros.tipo && l.tipo !== filtros.tipo) return false;
+  if (filtros.grupo && categoriaPorId(l.categoria_id)?.grupo !== filtros.grupo) return false;
   if (filtros.categoria === SEM_CATEGORIA) { if (l.categoria_id || (l.tipo !== 'entrada' && l.tipo !== 'saida')) return false; }
   else if (filtros.categoria && l.categoria_id !== filtros.categoria) return false;
   if (filtros.origem) {
@@ -120,6 +137,7 @@ export function render(el) {
 
     ${comDatas && !filtros.lote ? `<div class="aviso">📅 Mostrando ${esc(txtDatas)} (pela data da compra/movimento), sem olhar o mês escolhido no topo. <button class="btn-link" data-limpar-datas>Voltar para o mês</button></div>` : ''}
     ${filtros.categoria === SEM_CATEGORIA ? `<div class="aviso">❔ Receitas e despesas sem categoria. Toque num lançamento para escolher a categoria, mudar a descrição ou pôr tags — ele sai desta lista ao salvar.</div>` : ''}
+    ${filtros.grupo ? `<div class="aviso">📂 Mostrando só o grupo <b>${esc(filtros.grupo)}</b>. <button class="btn-link" data-limpar>Mostrar todos</button></div>` : ''}
     ${filtros.lote ? `<div class="aviso">📥 Mostrando só os lançamentos de uma importação (todos os meses). <button class="btn-link" data-limpar>Mostrar todos</button></div>` : ''}
     <div class="resumo-linha">
       <div><small>Receitas</small><b class="pos">${brl(ent)}</b></div>

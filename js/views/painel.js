@@ -75,10 +75,10 @@ export function render(el) {
       <a href="#orcamento" data-ir-orc>ver orçamento</a></div>` : ''}
 
     <section class="kpis">
-      <div class="kpi kpi-rec"><small>Ganhos</small><b>${brl(r.receitas)}</b><span>${seloVar(variacao(r.receitas, rAnt.receitas))} vs. período anterior</span></div>
-      <div class="kpi kpi-desp"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${seloVar(variacao(r.despesas, rAnt.despesas), { inverso: true })} ${limiteTotal ? `· limite ${brl(limiteTotal)}` : 'vs. período anterior'}</span></div>
-      <div class="kpi kpi-saldo"><small>Saldo do período</small><b class="${r.saldo >= 0 ? 'pos' : 'neg'}">${brl(r.saldo)}</b><span>${r.receitas ? `guardou ${pct(Math.max(0, r.saldo) / r.receitas)} dos ganhos` : '—'}</span></div>
-      <div class="kpi kpi-contas"><small>Saldo nas contas hoje</small><b class="${saldoHoje >= 0 ? '' : 'neg'}">${brl(saldoHoje)}</b><span>${contas.length - S.contas.filter((c) => c.ativo && c.fora_patrimonio).length} conta(s)${beneficiosHoje ? ` · 🍽️ + ${brl(beneficiosHoje)} em benefícios` : ''}</span></div>
+      <div class="kpi kpi-rec clicavel" data-ir-lanc="tipo=entrada" role="link" tabindex="0" title="Ver os ganhos do período"><small>Ganhos</small><b>${brl(r.receitas)}</b><span>${seloVar(variacao(r.receitas, rAnt.receitas))} vs. período anterior</span></div>
+      <div class="kpi kpi-desp clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver os gastos do período"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${seloVar(variacao(r.despesas, rAnt.despesas), { inverso: true })} ${limiteTotal ? `· limite ${brl(limiteTotal)}` : 'vs. período anterior'}</span></div>
+      <div class="kpi kpi-saldo clicavel" data-ir-lanc="periodo=1" role="link" tabindex="0" title="Ver ganhos e gastos do período"><small>Saldo do período</small><b class="${r.saldo >= 0 ? 'pos' : 'neg'}">${brl(r.saldo)}</b><span>${r.receitas ? `guardou ${pct(Math.max(0, r.saldo) / r.receitas)} dos ganhos` : '—'}</span></div>
+      <a class="kpi kpi-contas clicavel" href="#/contas" title="Ver o saldo de cada conta"><small>Saldo nas contas hoje</small><b class="${saldoHoje >= 0 ? '' : 'neg'}">${brl(saldoHoje)}</b><span>${contas.length - S.contas.filter((c) => c.ativo && c.fora_patrimonio).length} conta(s)${beneficiosHoje ? ` · 🍽️ + ${brl(beneficiosHoje)} em benefícios` : ''}</span></a>
     </section>
 
     ${perd.total > 0 ? `<a class="aviso-perdas" href="#/perdas" data-perdas>🕳️ <span>Você perdeu <b>${brl(perd.total)}</b> neste período com ${perdTipos.slice(0, 3).map(([t, v]) => `${TIPOS_PERDA[t].nome.toLowerCase()} (${brl(v)})`).join(', ')}${perdTipos.length > 3 ? '…' : ''}.</span><small>ver onde →</small></a>` : ''}
@@ -89,12 +89,12 @@ export function render(el) {
       <section class="cartao-bloco">
         <h2>Resumo do período</h2>
         <div class="resumo-tabela">
-          <div><span>💰 Ganhos</span><b class="pos">${brl(r.receitas)}</b></div>
-          <div><span>💸 Gastos</span><b class="neg">${brl(r.despesas)}</b></div>
-          <div><span>📈 Investido / metas</span><b>${brl(investido)}</b></div>
+          <div class="clicavel" data-ir-lanc="tipo=entrada" role="link" tabindex="0" title="Ver a lista"><span>💰 Ganhos</span><b class="pos">${brl(r.receitas)}</b></div>
+          <div class="clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver a lista"><span>💸 Gastos</span><b class="neg">${brl(r.despesas)}</b></div>
+          <div class="clicavel" data-ir-lanc="grupo=Metas / Investimentos" role="link" tabindex="0" title="Ver a lista"><span>📈 Investido / metas</span><b>${brl(investido)}</b></div>
           <div><span>🐷 Guardado (saldo positivo)</span><b>${brl(Math.max(0, r.saldo))}</b></div>
-          <div><span>⏳ A receber</span><b>${brl(r.aReceber)}</b></div>
-          <div><span>🧾 A pagar</span><b>${brl(r.aPagar)}</b></div>
+          <div class="clicavel" data-ir-lanc="tipo=entrada&situacao=pendente" role="link" tabindex="0" title="Ver a lista"><span>⏳ A receber</span><b>${brl(r.aReceber)}</b></div>
+          <div class="clicavel" data-ir-lanc="tipo=saida&situacao=pendente" role="link" tabindex="0" title="Ver a lista"><span>🧾 A pagar</span><b>${brl(r.aPagar)}</b></div>
           <div class="total"><span>Saldo final</span><b class="${r.saldo >= 0 ? 'pos' : 'neg'}">${brl(r.saldo)}</b></div>
         </div>
       </section>
@@ -121,11 +121,11 @@ export function render(el) {
         <p class="dica">Sobre os ganhos do período. Ideal: 50% essenciais · 30% não essenciais · 20% metas.</p>
         ${GRUPOS_DESPESA.map((g) => {
           const v = r.porGrupo.get(g) || 0, p = v / base;
-          return `<div class="linha-grupo"><div class="lg-topo"><span>${esc(g)}</span><span><b>${brl(v)}</b> · ${pct(p)} <small>ideal ${pct(META_GRUPO[g])}</small></span></div>
+          return `<div class="linha-grupo clicavel" data-ir-lanc="grupo=${esc(g)}" role="link" tabindex="0" title="Ver os lançamentos deste grupo"><div class="lg-topo"><span>${esc(g)}</span><span><b>${brl(v)}</b> · ${pct(p)} <small>ideal ${pct(META_GRUPO[g])}</small></span></div>
             ${barra(p, META_GRUPO[g], g === 'Metas / Investimentos' ? 'barra-meta' : '')}</div>`;
         }).join('')}
         <h3>Ganhos por tipo</h3>
-        ${GRUPOS_RECEITA.map((g) => `<div class="lg-topo"><span>${esc(g)}</span><b>${brl(r.porGrupo.get(g) || 0)}</b></div>`).join('')}
+        ${GRUPOS_RECEITA.map((g) => `<div class="lg-topo clicavel" data-ir-lanc="grupo=${esc(g)}" role="link" tabindex="0" title="Ver os lançamentos deste grupo"><span>${esc(g)}</span><b>${brl(r.porGrupo.get(g) || 0)}</b></div>`).join('')}
       </section>
 
       <section class="cartao-bloco">
@@ -142,7 +142,7 @@ export function render(el) {
       <section class="cartao-bloco span2" id="orcamento">
         <div class="cab-lista"><h2>Orçamento por categoria</h2><a class="btn btn-peq" href="#/cadastros" data-abrir-cats>Definir limites</a></div>
         ${orc.length ? `<div class="orc-grade">${orc.map((o) => `
-          <div class="orc-item orc-${o.nivel}">
+          <div class="orc-item orc-${o.nivel} clicavel" data-ir-lanc="tipo=saida&categoria=${o.categoria.id}" role="link" tabindex="0" title="Ver os gastos desta categoria">
             <div class="lg-topo"><span>${esc(o.categoria.emoji)} ${esc(o.categoria.nome)}</span><span><b>${brl(o.gasto)}</b> <small>de ${brl(o.limite)}</small></span></div>
             <div class="barra"><div style="width:${Math.min(100, o.p * 100).toFixed(1)}%"></div></div>
             <small>${o.nivel === 'estourou' ? `🚨 passou ${brl(o.gasto - o.limite)}` : o.nivel === 'atencao' ? `⚠️ ${Math.round(o.p * 100)}% — restam ${brl(o.limite - o.gasto)}` : `${Math.round(o.p * 100)}% — restam ${brl(o.limite - o.gasto)}`}</small>

@@ -1,6 +1,19 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.8', data: '2026-12-19', titulo: 'Números que abrem a lista, gráfico arrumado e efeito ao passar o mouse',
+    novidades: [
+      '👆 Toque num número para ver de onde ele vem: no Painel e nos Dashboards, os cartões Ganhos, Gastos, Saldo do período, Taxa de economia, Gasto médio, Recebido e A receber abrem Lançamentos já filtrado no período (o total da lista bate com o cartão). “Saldo nas contas hoje” abre a tela Contas.',
+      'Também abrem a lista: as linhas do Resumo do período (Ganhos, Gastos, Investido, A receber, A pagar), os grupos da Distribuição dos gastos e dos Ganhos por tipo, as categorias do Orçamento, o Top 6 categorias, as fatias e a legenda de “Gastos por grupo” e as tabelas de categorias das abas Gastos e Ganhos.',
+      '📂 Lançamentos ganhou o filtro por grupo (ex.: Despesas Essenciais), com o aviso “Mostrar todos” para voltar.',
+      '✨ Ao passar o mouse, cartões, botões, listas e blocos sobem um pouco com sombra (efeito de elevação); nos cartões que abrem a lista aparece “ver lista →”. No celular nada muda, e quem usa “reduzir movimento” no sistema fica sem a animação.',
+    ],
+    correcoes: [
+      '📊 Gráfico “Ganhos × gastos” (e os demais de barras e linhas): o eixo agora usa números redondos que sempre passam pelo zero, então os rótulos não se embolam mais quando o saldo acumulado fica um pouco negativo (antes apareciam “-320”, “-644” e “0” um em cima do outro). Rótulos como “4,0k” viraram “4k”.',
+      'Nenhum dado já gravado foi alterado.',
+    ],
+  },
+  {
     versao: '1.6.11.1', data: '2026-12-19', titulo: '✅ Checklist do que trazer para o app',
     novidades: [
       '✅ A tela Importar abre com o “Checklist de importações” do mês: o que trazer em cada dia. Padrão: dia 1 extratos (21 ao fim do mês), saldo das caixinhas e corretora; dia 10 faturas dos cartões; dia 11 extratos (1 a 10); dia 21 extratos (11 a 20).',

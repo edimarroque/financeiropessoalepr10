@@ -5,20 +5,36 @@ import { esc, brl } from '../ui.js';
 export const COR_SEM_CATEGORIA = '#94a3b8';
 export const PALETA = ['#2563eb', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#22c55e', '#0ea5e9', '#f97316', '#64748b'];
 
-const kfmt = (v) => globalThis.__privacidade ? '***' : (Math.abs(v) >= 1000 ? (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1).replace('.', ',') + 'k' : Math.round(v).toString());
+const kfmt = (v) => globalThis.__privacidade ? '***' : (Math.abs(v) >= 1000 ? (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1).replace(/\.0$/, '').replace('.', ',') + 'k' : Math.round(v).toString());
+
+/**
+ * v1.6.12.8: marcas do eixo Y em números "redondos" (passo 1, 2, 2,5 ou 5 × 10ⁿ) que sempre incluem o zero,
+ * para os rótulos não se embolarem quando há valores negativos pequenos (ex.: -320 e -644 perto do 0).
+ */
+export function marcasEixo(min, max, alvo = 4) {
+  min = Math.min(0, min); max = Math.max(0, max);
+  if (max === min) max = min + 1;
+  const bruto = (max - min) / alvo;
+  const pot = 10 ** Math.floor(Math.log10(bruto));
+  const passo = [1, 2, 2.5, 5, 10].map((m) => m * pot).find((p) => p >= bruto);
+  const ini = Math.floor(min / passo + 1e-9) * passo, fim = Math.ceil(max / passo - 1e-9) * passo;
+  const marcas = [];
+  for (let v = ini; v <= fim + passo / 2; v += passo) marcas.push(Math.abs(v) < passo / 1e6 ? 0 : Math.round(v * 1e6) / 1e6);
+  return { min: ini, max: fim, marcas };
+}
 
 /** Barras agrupadas: series = [{nome, cor, valores[]}], rotulos[] */
 export function barras(rotulos, series, { altura = 220, destaque = -1, linha = null, maxRotulos = 0 } = {}) {
   const cadaR = maxRotulos ? Math.max(1, Math.ceil(rotulos.length / maxRotulos)) : 1;
   const W = 640, H = altura, pe = 44, pb = 26, pt = 10;
   const todos = series.flatMap((s) => s.valores).concat(linha ? linha.valores : []);
-  const max = Math.max(1, ...todos);
-  const min = Math.min(0, ...todos);
+  const eixo = marcasEixo(Math.min(0, ...todos), Math.max(1, ...todos));
+  const { max, min } = eixo;
   const passo = (W - pe - 6) / rotulos.length;
   const bw = Math.min(42, Math.max(3, (passo - 8) / series.length));
   const folga = Math.max(0, (passo - 8) - bw * series.length) / 2; // centraliza quando há poucas barras
   const y = (v) => pt + (H - pt - pb) * ((max - v) / (max - min || 1));
-  const marcas = min < 0 ? [min, min / 2, 0, max / 2, max] : [0, max * 0.25, max * 0.5, max * 0.75, max];
+  const marcas = eixo.marcas;
   const grade = marcas.map((v) => `<line x1="${pe}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="g-grade ${v === 0 ? 'g-zero' : ''}"/>
     <text x="${pe - 6}" y="${y(v) + 4}" text-anchor="end" class="g-rot">${kfmt(v)}</text>`).join('');
   const grupos = rotulos.map((r, i) => {
@@ -46,11 +62,12 @@ export function barras(rotulos, series, { altura = 220, destaque = -1, linha = n
 export function linhas(rotulos, series, { altura = 240, corte = null } = {}) {
   const W = 640, H = altura, pe = 46, pb = 26, pt = 10, n = rotulos.length;
   const todos = series.flatMap((s) => s.valores).filter((v) => v != null);
-  const max = Math.max(1, ...todos), min = Math.min(0, ...todos);
+  const eixo = marcasEixo(Math.min(0, ...todos), Math.max(1, ...todos));
+  const { max, min } = eixo;
   const x = (i) => pe + (n <= 1 ? 0 : (W - pe - 8) * (i / (n - 1)));
   const y = (v) => pt + (H - pt - pb) * ((max - v) / (max - min || 1));
-  const marcas = [0, max * 0.25, max * 0.5, max * 0.75, max];
-  const grade = marcas.map((v) => `<line x1="${pe}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="g-grade"/><text x="${pe - 6}" y="${y(v) + 4}" text-anchor="end" class="g-rot">${kfmt(v)}</text>`).join('');
+  const marcas = eixo.marcas;
+  const grade = marcas.map((v) => `<line x1="${pe}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="g-grade ${v === 0 ? 'g-zero' : ''}"/><text x="${pe - 6}" y="${y(v) + 4}" text-anchor="end" class="g-rot">${kfmt(v)}</text>`).join('');
   const cada = Math.max(1, Math.ceil(n / 10));
   const rots = rotulos.map((r, i) => (i % cada === 0 || i === n - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === n - 1 && n > 1 ? 'end' : 'middle'}" class="g-rot">${esc(r)}</text>` : '')).join('');
   const caminho = (s, de, ate) => { const pts = []; for (let i = de; i <= ate; i++) if (s.valores[i] != null) pts.push(`${x(i)},${y(s.valores[i])}`); return pts.join(' '); };
@@ -85,9 +102,9 @@ export function rosca(itens, { centro = '', sub = '' } = {}) {
       : `M ${p(ang, R)} A ${R},${R} 0 ${grande},1 ${p(a2, R)} L ${p(a2, r)} A ${r},${r} 0 ${grande},0 ${p(ang, r)} Z`;
     ang = a2;
     const cor = it.cor || PALETA[i % PALETA.length];
-    return `<path d="${d}" fill="${cor}" fill-rule="evenodd" ${it.acao ? `data-acao="${esc(it.acao)}" class="clicavel"` : ''} data-dica="${esc(`${it.nome}\n${brl(it.valor)} (${(frac * 100).toFixed(1)}%)${it.acao ? '\nToque para ver a lista' : ''}`)}"/>`;
+    return `<path d="${d}" fill="${cor}" fill-rule="evenodd" ${it.ir ? `data-ir-lanc="${esc(it.ir)}" class="clicavel"` : it.acao ? `data-acao="${esc(it.acao)}" class="clicavel"` : ''} data-dica="${esc(`${it.nome}\n${brl(it.valor)} (${(frac * 100).toFixed(1)}%)${it.acao || it.ir ? '\nToque para ver a lista' : ''}`)}"/>`;
   }).join('');
-  const leg = itens.map((it, i) => `<li ${it.acao ? `data-acao="${esc(it.acao)}" class="clicavel" role="button" tabindex="0"` : ''}><i style="background:${it.cor || PALETA[i % PALETA.length]}"></i><span>${esc(it.nome)}</span><b>${(it.valor / total * 100).toFixed(0)}%</b></li>`).join('');
+  const leg = itens.map((it, i) => `<li ${it.ir ? `data-ir-lanc="${esc(it.ir)}" class="clicavel" role="link" tabindex="0"` : it.acao ? `data-acao="${esc(it.acao)}" class="clicavel" role="button" tabindex="0"` : ''}><i style="background:${it.cor || PALETA[i % PALETA.length]}"></i><span>${esc(it.nome)}</span><b>${(it.valor / total * 100).toFixed(0)}%</b></li>`).join('');
   return `<div class="rosca"><svg viewBox="0 0 180 180" role="img">${fatias}
       <text x="90" y="88" text-anchor="middle" class="rosca-centro">${esc(centro)}</text>
       <text x="90" y="106" text-anchor="middle" class="rosca-sub">${esc(sub)}</text></svg>
@@ -99,7 +116,7 @@ export function barrasH(itens, { max = null, cor = 'var(--acento)' } = {}) {
   if (!itens.length) return '<p class="dica">Sem dados no período.</p>';
   const m = max || Math.max(...itens.map((i) => i.valor), 1);
   return `<div class="barras-h">${itens.map((it) => `
-    <div class="bh-linha ${it.acao ? 'clicavel' : ''}" ${it.acao ? `data-acao="${esc(it.acao)}" role="button" tabindex="0"` : ''} data-dica="${esc(`${it.rotulo}\n${brl(it.valor)}${it.acao ? '\nToque para ver a lista' : ''}`)}">
+    <div class="bh-linha ${it.acao || it.ir ? 'clicavel' : ''}" ${it.ir ? `data-ir-lanc="${esc(it.ir)}" role="link" tabindex="0"` : it.acao ? `data-acao="${esc(it.acao)}" role="button" tabindex="0"` : ''} data-dica="${esc(`${it.rotulo}\n${brl(it.valor)}${it.acao || it.ir ? '\nToque para ver a lista' : ''}`)}">
       <div class="bh-topo"><span>${esc(it.rotulo)}${it.extra ? ` <small>${esc(it.extra)}</small>` : ''}</span><b>${brl(it.valor)}</b></div>
       <div class="bh-trilho"><div class="bh-barra" style="width:${Math.max(1.5, it.valor / m * 100).toFixed(1)}%;background:${it.cor || cor}"></div></div>
     </div>`).join('')}</div>`;

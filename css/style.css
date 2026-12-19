@@ -950,3 +950,31 @@ details.cartao-bloco > summary { cursor: pointer; }
 .ck-ajuste { display: grid; gap: 8px; margin: 10px 0; }
 .ck-aj-linha { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; gap: 8px; align-items: center; }
 @media (max-width: 640px) { .ck-linha { flex-wrap: wrap; } .ck-fim { width: 100%; justify-content: flex-start; padding-left: 32px; } .ck-aj-linha { grid-template-columns: 1fr 90px; } }
+
+/* v1.6.12.8 — elevação ao passar o mouse (só em aparelhos com mouse; respeita "reduzir movimento") */
+.kpi, .cartao-bloco, .item, .linha-cartao, .aviso-perdas, .atalhos a, .orc-item, .ck-linha, .bh-linha, .linha-grupo, .resumo-tabela > div, .dia-cal, .cal-dia {
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease;
+}
+a.kpi { text-decoration: none; color: inherit; }
+.kpi.clicavel, .resumo-tabela .clicavel, .linha-grupo.clicavel, .lg-topo.clicavel, .orc-item.clicavel { cursor: pointer; }
+.kpi.clicavel::before { content: "ver lista →"; position: absolute; right: 14px; top: 12px; z-index: 1; font-size: .7rem; font-weight: 650; color: var(--acento); opacity: 0; transition: opacity .18s; }
+a.kpi.clicavel::before { content: "ver contas →"; }
+.resumo-tabela .clicavel, .linha-grupo.clicavel, .lg-topo.clicavel, .orc-item.clicavel, .bh-linha.clicavel { border-radius: 10px; }
+.resumo-tabela > div { padding-left: 8px; padding-right: 8px; }
+.lateral nav a { transition: background .15s, color .15s, transform .15s; }
+@media (hover: hover) {
+  .kpi.clicavel:hover::before, .kpi.clicavel:focus-visible::before { opacity: 1; }
+  .kpi:hover, .item:hover, .linha-cartao:hover, .aviso-perdas:hover, .atalhos a:hover { transform: translateY(-3px); box-shadow: 0 14px 30px -12px rgba(15, 23, 42, .28), var(--sombra); }
+  .cartao-bloco:hover { transform: translateY(-1px); box-shadow: 0 16px 36px -18px rgba(15, 23, 42, .25), var(--sombra); }
+  .btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 6px 14px -6px rgba(15, 23, 42, .3); }
+  .orc-item.clicavel:hover, .bh-linha.clicavel:hover, .linha-grupo.clicavel:hover, .resumo-tabela .clicavel:hover, .lg-topo.clicavel:hover, .ck-linha:hover {
+    transform: translateY(-2px); background-color: color-mix(in srgb, var(--acento) 6%, transparent); box-shadow: 0 8px 18px -12px rgba(15, 23, 42, .35); }
+  .tabela tr.clicavel:hover td { background: color-mix(in srgb, var(--acento) 7%, transparent); }
+  .lateral nav a:hover { transform: translateX(2px); }
+  .rosca path.clicavel:hover { opacity: .85; }
+}
+[data-tema="escuro"] .kpi:hover, [data-tema="escuro"] .item:hover, [data-tema="escuro"] .cartao-bloco:hover, [data-tema="escuro"] .linha-cartao:hover { box-shadow: 0 16px 34px -12px rgba(0, 0, 0, .6), var(--sombra); }
+@media (prefers-reduced-motion: reduce) {
+  .kpi, .cartao-bloco, .item, .btn, .linha-cartao, .aviso-perdas, .orc-item, .bh-linha, .ck-linha { transition: none; }
+  .kpi:hover, .cartao-bloco:hover, .item:hover, .btn:hover, .linha-cartao:hover, .aviso-perdas:hover, .orc-item:hover, .bh-linha:hover, .ck-linha:hover { transform: none !important; }
+}

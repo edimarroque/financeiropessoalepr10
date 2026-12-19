@@ -54,7 +54,7 @@ function visao(el, r, rAnt, ini, fim, dias) {
   const taxa = r.receitas ? (r.receitas - r.despesas) / r.receitas : null;
   const taxaAnt = rAnt.receitas ? (rAnt.receitas - rAnt.despesas) / rAnt.receitas : null;
   const mediaDia = dias > 0 ? r.despesas / dias : 0;
-  const grupos = GRUPOS_DESPESA.map((g, i) => ({ nome: g, valor: r.porGrupo.get(g) || 0, cor: ['#2563eb', '#f59e0b', '#14b8a6'][i] })).filter((x) => x.valor > 0);
+  const grupos = GRUPOS_DESPESA.map((g, i) => ({ nome: g, valor: r.porGrupo.get(g) || 0, cor: ['#2563eb', '#f59e0b', '#14b8a6'][i], ir: `tipo=saida&grupo=${g}` })).filter((x) => x.valor > 0);
   if (r.porGrupo.get('Sem categoria')) grupos.push({ nome: 'Sem categoria', valor: r.porGrupo.get('Sem categoria'), cor: COR_SEM_CATEGORIA, acao: 'semcat' });
 
   // série mensal do ano (ou do mês dentro do ano)
@@ -65,10 +65,10 @@ function visao(el, r, rAnt, ini, fim, dias) {
 
   el.innerHTML = `
     <section class="kpis">
-      <div class="kpi kpi-rec"><small>Ganhos</small><b>${brl(r.receitas)}</b><span>${selo(variacao(r.receitas, rAnt.receitas))} antes ${brl(rAnt.receitas)}</span></div>
-      <div class="kpi kpi-desp"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${selo(variacao(r.despesas, rAnt.despesas), { inverso: true })} antes ${brl(rAnt.despesas)}</span></div>
-      <div class="kpi kpi-saldo"><small>Taxa de economia</small><b class="${taxa !== null && taxa < 0 ? 'neg' : ''}">${taxa === null ? '—' : pct(taxa)}</b><span>antes ${taxaAnt === null ? '—' : pct(taxaAnt)} · ideal ≥ 20%</span></div>
-      <div class="kpi kpi-contas"><small>Gasto médio por dia</small><b>${brl(mediaDia)}</b><span>${dias} dia(s) no período</span></div>
+      <div class="kpi kpi-rec clicavel" data-ir-lanc="tipo=entrada" role="link" tabindex="0" title="Ver os ganhos do período"><small>Ganhos</small><b>${brl(r.receitas)}</b><span>${selo(variacao(r.receitas, rAnt.receitas))} antes ${brl(rAnt.receitas)}</span></div>
+      <div class="kpi kpi-desp clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver os gastos do período"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${selo(variacao(r.despesas, rAnt.despesas), { inverso: true })} antes ${brl(rAnt.despesas)}</span></div>
+      <div class="kpi kpi-saldo clicavel" data-ir-lanc="periodo=1" role="link" tabindex="0" title="Ver ganhos e gastos do período"><small>Taxa de economia</small><b class="${taxa !== null && taxa < 0 ? 'neg' : ''}">${taxa === null ? '—' : pct(taxa)}</b><span>antes ${taxaAnt === null ? '—' : pct(taxaAnt)} · ideal ≥ 20%</span></div>
+      <div class="kpi kpi-contas clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver os gastos do período"><small>Gasto médio por dia</small><b>${brl(mediaDia)}</b><span>${dias} dia(s) no período</span></div>
     </section>
     <div class="grade2">
       <section class="cartao-bloco"><h2>Gastos por grupo</h2>${rosca(grupos, { centro: brl(r.despesas), sub: 'gastos' })}${semCatHTML(ini, fim)}</section>
@@ -95,7 +95,7 @@ function semCatHTML(ini, fim) {
 
 function topCategorias(r, tipo, n) {
   return [...r.porCategoria.values()].filter((x) => x.tipo === tipo).sort((a, b) => b.total - a.total).slice(0, n)
-    .map((x, i) => ({ rotulo: x.categoria ? `${x.categoria.emoji} ${x.categoria.nome}` : 'Sem categoria', valor: x.total, extra: `${x.qtd}x`, cor: x.categoria ? PALETA[i % PALETA.length] : COR_SEM_CATEGORIA, acao: x.categoria ? null : 'semcat' }));
+    .map((x, i) => ({ rotulo: x.categoria ? `${x.categoria.emoji} ${x.categoria.nome}` : 'Sem categoria', valor: x.total, extra: `${x.qtd}x`, cor: x.categoria ? PALETA[i % PALETA.length] : COR_SEM_CATEGORIA, acao: x.categoria ? null : 'semcat', ir: x.categoria ? `tipo=${tipo}&categoria=${x.categoria.id}` : null, catId: x.categoria?.id || null }));
 }
 
 // ---------------- Gastos ----------------
@@ -121,7 +121,7 @@ function gastos(el, r, rAnt, ini, fim, ia) {
           <tbody>${porCat.map((x) => {
             const antes = antPorCat.get(x.categoria?.id || 'sem') || 0;
             const lim = Number(x.categoria?.valor_mensal || 0) * (S.mes ? 1 : 12);
-            return `<tr ${x.categoria ? '' : 'data-acao="semcat" class="clicavel" title="Ver a lista para classificar"'}><td>${x.categoria ? esc(`${x.categoria.emoji} ${x.categoria.nome}`) : '❔ Sem categoria <small>(ver lista →)</small>'}</td><td class="num"><b>${brl(x.total)}</b></td>
+            return `<tr ${x.categoria ? `data-ir-lanc="tipo=saida&categoria=${x.categoria.id}" class="clicavel" title="Ver os lançamentos desta categoria"` : 'data-acao="semcat" class="clicavel" title="Ver a lista para classificar"'}><td>${x.categoria ? esc(`${x.categoria.emoji} ${x.categoria.nome}`) : '❔ Sem categoria <small>(ver lista →)</small>'}</td><td class="num"><b>${brl(x.total)}</b></td>
               <td class="num opc">${brl(antes)}</td><td class="num">${selo(variacao(x.total, antes), { inverso: true })}</td>
               <td class="num opc">${pct(x.total / (r.despesas || 1))}</td><td class="num opc ${lim && x.total > lim ? 'neg' : ''}">${lim ? brl(lim) : '—'}</td></tr>`;
           }).join('') || '<tr><td colspan="6" class="dica">Sem gastos no período.</td></tr>'}</tbody>
@@ -165,15 +165,15 @@ function ganhos(el, r, rAnt, ini, fim) {
 
   el.innerHTML = `
     <section class="kpis">
-      <div class="kpi kpi-rec"><small>Recebido</small><b>${brl(r.receitasRecebidas)}</b><span>${selo(variacao(r.receitas, rAnt.receitas))} total ${brl(r.receitas)}</span></div>
-      <div class="kpi"><small>A receber</small><b>${brl(r.aReceber)}</b><span>${pendentes.length} lançamento(s) pendente(s)</span></div>
+      <div class="kpi kpi-rec clicavel" data-ir-lanc="tipo=entrada" role="link" tabindex="0" title="Ver os ganhos do período"><small>Recebido</small><b>${brl(r.receitasRecebidas)}</b><span>${selo(variacao(r.receitas, rAnt.receitas))} total ${brl(r.receitas)}</span></div>
+      <div class="kpi clicavel" data-ir-lanc="tipo=entrada&situacao=pendente" role="link" tabindex="0" title="Ver o que falta receber"><small>A receber</small><b>${brl(r.aReceber)}</b><span>${pendentes.length} lançamento(s) pendente(s)</span></div>
       <div class="kpi"><small>Renda ativa × passiva</small><b>${pct(ativa / (r.receitas || 1))} · ${pct(passiva / (r.receitas || 1))}</b><span>${brl(ativa)} · ${brl(passiva)}</span></div>
       <div class="kpi kpi-saldo"><small>Previsto nas categorias</small><b>${previsto ? brl(previsto) : '—'}</b><span>${previsto ? `realizado ${pct(r.receitas / previsto)}` : 'defina em Cadastros'}</span></div>
     </section>
     <div class="grade2">
       <section class="cartao-bloco"><h2>Ganhos por categoria</h2>
         <table class="tabela"><thead><tr><th>Categoria</th><th class="num">Agora</th><th class="num">Variação</th></tr></thead>
-        <tbody>${porCat.map((x) => { const c = S.categorias.find((k) => `${k.emoji} ${k.nome}` === x.rotulo); return `<tr><td>${esc(x.rotulo)}</td><td class="num pos"><b>${brl(x.valor)}</b></td><td class="num">${selo(variacao(x.valor, antes.get(c?.id || 'sem') || 0))}</td></tr>`; }).join('') || '<tr><td colspan="3" class="dica">Sem ganhos no período.</td></tr>'}</tbody></table>
+        <tbody>${porCat.map((x) => { const c = S.categorias.find((k) => k.id === x.catId); return `<tr ${x.ir ? `data-ir-lanc="${esc(x.ir)}" class="clicavel" title="Ver os lançamentos desta categoria"` : x.acao ? 'data-acao="semcat" class="clicavel"' : ''}><td>${esc(x.rotulo)}</td><td class="num pos"><b>${brl(x.valor)}</b></td><td class="num">${selo(variacao(x.valor, antes.get(c?.id || 'sem') || 0))}</td></tr>`; }).join('') || '<tr><td colspan="3" class="dica">Sem ganhos no período.</td></tr>'}</tbody></table>
       </section>
       <section class="cartao-bloco"><h2>Onde entrou o dinheiro</h2>${rosca(porConta.map((x) => ({ nome: x.chave, valor: x.total })), { centro: brl(r.receitas), sub: 'ganhos' })}</section>
       <section class="cartao-bloco span2"><h2>Renda ativa e passiva em ${S.ano}</h2>
