@@ -1,6 +1,17 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.12', data: '2026-12-19', titulo: '🧭 Planejamento',
+    novidades: [
+      '🧭 Patrimônio ganhou a aba “Planejamento”, montada com os dados do app: base do plano (salário médio), quanto investir no mês, reserva de emergência e renda passiva de hoje (proventos dos últimos 12 meses).',
+      '📅 O que fazer em cada dia: dia 5 → reserva de emergência; dia 20 → caixinha de objetivos e longo prazo na Rico (+ proventos do mês). Cada item fica ✅ sozinho quando o aporte aparece no app, ou 🔴 com os dias de atraso.',
+      '🪜 Subida aos poucos: 15% → 20% → 25% → 30% da base, um degrau a cada 3 meses (começa em janeiro/2027). Quando a reserva completar (3 meses de gastos), a parte dela vai para a Rico.',
+      '📈 Carteira de longo prazo × alvo (renda fixa 40% · FIIs 40% · ações 20%) e sugestão de onde colocar o próximo aporte, incluindo o dinheiro parado na Rico.',
+      '🌱 Simulador de renda passiva: mude o aporte, o rendimento e a meta e veja o gráfico e o ano em que chega lá. ⚙️ “Ajustar plano” muda base, fases, divisão, alvo, caixinhas, dias e meta.',
+    ],
+    correcoes: ['Nenhum dado gravado foi alterado: o plano fica no seu perfil. Estimativas sem garantia — não é recomendação de investimento.'],
+  },
+  {
     versao: '1.6.12.11', data: '2026-12-19', titulo: 'Por forma de pagamento',
     novidades: [
       '💳 Painel e Dashboards (Visão geral) ganharam o bloco “Por forma de pagamento”: de um lado os Gastos (Crédito dos cartões, Pix, Débito na conta, Boleto e Ticket), do outro as Entradas (Salário/férias/13º, Pix/transferência, Rendimentos e Ticket).',

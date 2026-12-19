@@ -10,6 +10,7 @@ import { descreverRegra, NOMES_INDEXADOR, TEXTO_SUSPEITA, resumoMensal, taxaAnua
 import { emReais, moedaFmt, cotacaoUSD } from '../servicos/cotacao.js';
 import { abrirEmojis, CORES } from '../components/visual.js';
 import * as carteiraB3 from './carteira-b3.js';
+import * as planejamento from './planejamento.js';
 import { SUBTIPO_PIC, ehPic, resumoPic, picDoLancamento, comoAportePic, aportesFaltantes } from '../pic.js';
 
 let aba = 'visao';
@@ -31,14 +32,14 @@ export function render(el) {
     <div class="abas" role="tablist">
       ${[['visao', '💎 Visão geral'], ['metas', `🎯 Metas (${S.metas.filter((m) => !m.concluida).length})`], ['investimentos', `📈 Investimentos (${S.investimentos.filter((i) => i.ativo).length})`],
         ...(carteiraB3.temCarteira() ? [['carteira', '📊 Carteira B3']] : []),
-        ['dividas', `🤝 Dívidas e empréstimos (${S.dividas.filter((d) => d.ativo).length})`], ['projecao', '🔮 Projeção de saldo']]
+        ['dividas', `🤝 Dívidas e empréstimos (${S.dividas.filter((d) => d.ativo).length})`], ['projecao', '🔮 Projeção de saldo'], ['planejamento', '🧭 Planejamento']]
         .map(([v, t]) => `<button class="aba ${aba === v ? 'ativa' : ''}" data-aba="${v}" role="tab" aria-selected="${aba === v}">${t}</button>`).join('')}
     </div>
     <div data-conteudo></div>`;
   const c = el.querySelector('[data-conteudo]');
   const rerender = () => render(el);
   if (aba === 'carteira' && !carteiraB3.temCarteira()) aba = 'investimentos';
-  ({ visao, metas, investimentos, dividas, projecao, carteira: (x) => carteiraB3.render(x) })[aba](c, rerender);
+  ({ visao, metas, investimentos, dividas, projecao, carteira: (x) => carteiraB3.render(x), planejamento: (x) => planejamento.render(x, rerender) })[aba](c, rerender);
   el.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { aba = b.dataset.aba; rerender(); });
 }
 
