@@ -6,8 +6,9 @@ import { textoInvestimento } from '../components/visual.js';
 import { periodoHTML, ligarPeriodo, noPeriodo, rotuloPeriodo } from '../components/periodo.js';
 import { esc, brl, toast, confirmar } from '../ui.js';
 import { abrirFormLancamento } from './form-lancamento.js';
+import { formaDoLancamento, FORMAS_SAIDA, FORMAS_ENTRADA } from '../formas.js';
 
-const filtros = { tipo: '', categoria: '', origem: '', situacao: '', texto: '', tag: '', lote: '', de: '', ate: '', grupo: '' };
+const filtros = { tipo: '', categoria: '', origem: '', situacao: '', texto: '', tag: '', lote: '', de: '', ate: '', grupo: '', forma: '' };
 // v1.6.7: categoria especial “Sem categoria” (receitas e despesas que ainda não foram classificadas)
 export const SEM_CATEGORIA = '__sem__';
 
@@ -60,6 +61,7 @@ function passaFiltro(l) {
     if (filtros.ate && l.data_movimento > filtros.ate) return false;
   } else if (!noPeriodo(l.data_pagamento)) return false;
   if (filtros.tag && !(l.tags || []).includes(filtros.tag)) return false;
+  if (filtros.forma && formaDoLancamento(l, contaPorId, S.categorias) !== filtros.forma) return false;
   // v1.6.12.10: estorno (receita na categoria Estornos) aparece junto das despesas, não das receitas
   if (filtros.tipo === 'saida') { if (l.tipo !== 'saida' && !ehEstorno(l, S.categorias)) return false; }
   else if (filtros.tipo === 'entrada') { if (l.tipo !== 'entrada' || ehEstorno(l, S.categorias)) return false; }
@@ -141,6 +143,7 @@ export function render(el) {
 
     ${comDatas && !filtros.lote ? `<div class="aviso">📅 Mostrando ${esc(txtDatas)} (pela data da compra/movimento), sem olhar o mês escolhido no topo. <button class="btn-link" data-limpar-datas>Voltar para o mês</button></div>` : ''}
     ${filtros.categoria === SEM_CATEGORIA ? `<div class="aviso">❔ Receitas e despesas sem categoria. Toque num lançamento para escolher a categoria, mudar a descrição ou pôr tags — ele sai desta lista ao salvar.</div>` : ''}
+    ${filtros.forma ? `<div class="aviso">${esc((filtros.tipo === 'entrada' ? FORMAS_ENTRADA : FORMAS_SAIDA)[filtros.forma]?.nome || filtros.forma)}: mostrando só ${filtros.tipo === 'entrada' ? 'as entradas' : 'os gastos'} desta forma. <button class="btn-link" data-limpar>Mostrar todos</button></div>` : ''}
     ${filtros.grupo ? `<div class="aviso">📂 Mostrando só o grupo <b>${esc(filtros.grupo)}</b>. <button class="btn-link" data-limpar>Mostrar todos</button></div>` : ''}
     ${filtros.lote ? `<div class="aviso">📥 Mostrando só os lançamentos de uma importação (todos os meses). <button class="btn-link" data-limpar>Mostrar todos</button></div>` : ''}
     <div class="resumo-linha">

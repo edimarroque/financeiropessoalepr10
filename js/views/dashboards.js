@@ -5,7 +5,8 @@ import { resumoIntervalo, periodoAnterior, intervalo, variacao, matrizAnual, agr
   MESES_CURTOS, DIAS_SEMANA, partes, GRUPOS_DESPESA, arred, assinaturasRepetidas } from '../calc.js';
 import { esc, brl, pct } from '../ui.js';
 import { periodoHTML, ligarPeriodo, periodoAtual, rotuloPeriodo } from '../components/periodo.js';
-import { barras, rosca, barrasH, selo, PALETA } from '../components/graficos.js';
+import { barras, rosca, barrasH, selo, PALETA, formasHTML } from '../components/graficos.js';
+import { resumoFormas } from '../formas.js';
 import { normDesc } from '../import/parsers.js';
 import { saldoConta } from '../calc.js';
 import { SEM_CATEGORIA } from './lancamentos.js';
@@ -73,6 +74,8 @@ function visao(el, r, rAnt, ini, fim, dias) {
     <div class="grade2">
       <section class="cartao-bloco"><h2>Gastos por grupo</h2>${rosca(grupos, { centro: brl(r.despesas), sub: 'gastos' })}${semCatHTML(ini, fim)}</section>
       <section class="cartao-bloco"><h2>Top 6 categorias de gasto</h2>${barrasH(topCategorias(r, 'saida', 6))}</section>
+      <section class="cartao-bloco span2" data-formas><h2>Por forma de pagamento</h2><p class="dica">Pix, débito, crédito, boleto e Ticket — e por onde entrou o dinheiro. Toque numa linha para ver a lista.</p>
+        ${formasHTML(resumoFormas(S.lancs, { ini, fim, contaPorId, categorias: S.categorias }))}</section>
       <section class="cartao-bloco span2"><h2>Ganhos × gastos em ${ano}</h2>
         ${barras(MESES_CURTOS, [{ nome: 'Ganhos', cor: 'var(--verde)', valores: serie.map((x) => x.receitas) }, { nome: 'Gastos', cor: 'var(--vermelho)', valores: serie.map((x) => x.despesas) }],
           { destaque: S.mes ? S.mes - 1 : -1, linha: { nome: 'Saldo acumulado', cor: 'var(--acento)', valores: saldoAcum } })}

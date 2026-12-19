@@ -1,7 +1,7 @@
 // Service worker: permite instalar como app e abrir a tela mesmo com internet ruim.
 // Arquivos do próprio site: tenta a rede primeiro (sempre a versão mais nova), cai no cache se estiver offline.
 // Chamadas ao Supabase (dados) NUNCA são guardadas em cache.
-const CACHE = 'financeiro-v38';
+const CACHE = 'financeiro-v39';
 const ARQUIVOS = [
   '/', '/index.html', '/css/style.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
   '/js/app.js', '/js/config.js', '/js/db.js', '/js/state.js', '/js/calc.js', '/js/ui.js', '/js/seed.js',
@@ -14,7 +14,7 @@ const ARQUIVOS = [
   '/js/views/assistente.js', '/js/views/integracoes.js', '/js/views/relatorio.js', '/js/relatorio.js', '/js/contexto-ia.js', '/js/servicos/api.js', '/js/privacidade.js',
   '/js/rendimento.js', '/js/pic.js', '/js/servicos/indices.js', '/js/importacoes.js', '/js/views/importacoes.js',
   '/js/b3.js', '/js/import/xlsx.js', '/js/views/investb3.js', '/js/carteira.js', '/js/views/carteira-b3.js',
-  '/js/checklist.js', '/js/components/checklist.js',
+  '/js/checklist.js', '/js/components/checklist.js', '/js/formas.js',
 ];
 
 self.addEventListener('install', (e) => {

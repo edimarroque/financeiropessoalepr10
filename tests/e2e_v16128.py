@@ -55,12 +55,16 @@ def run(page, tag):
     page.locator('.bh-linha[data-ir-lanc]').filter(has_text='Mercado').click(); page.wait_for_timeout(300)
     expect(page.locator('[data-f=categoria] option:checked')).to_contain_text('Mercado')
     expect(page.locator('.resumo-linha')).to_contain_text('1.339,74')
+    # v1.6.12.11: forma de pagamento → Lançamentos filtrado
+    ir(page, 'painel'); page.locator('[data-formas] .fp-linha[data-ir-lanc*="tipo=saida"]').first.click(); page.wait_for_timeout(300)
+    expect(page.locator('#tela')).to_contain_text('mostrando só os gastos desta forma')
     ir(page, 'dashboards')
+    expect(page.locator('[data-formas]')).to_contain_text('Entradas')
     # eixo: rótulos com pelo menos 12 px entre si
-    ys = page.evaluate("""[...document.querySelectorAll('.cartao-bloco.span2 svg.grafico text.g-rot[text-anchor=end]')].map(t => t.getBoundingClientRect().top)""")
+    ys = page.evaluate("""[...document.querySelectorAll('.cartao-bloco.span2:not([data-formas]) svg.grafico text.g-rot[text-anchor=end]')].map(t => t.getBoundingClientRect().top)""")
     ys.sort()
     assert len(ys) >= 3 and all(b - a >= 10 for a, b in zip(ys, ys[1:])), ys
-    page.locator('.cartao-bloco.span2').scroll_into_view_if_needed()
+    page.locator('.cartao-bloco.span2:not([data-formas])').scroll_into_view_if_needed()
     page.screenshot(path=f'/tmp/v16128_dash_{tag}.png', full_page=True)
 
 

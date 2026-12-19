@@ -5,7 +5,9 @@ import { resumoIntervalo, saldoConta, diaAnterior, GRUPOS_DESPESA, GRUPOS_RECEIT
 import { esc, brl, pct, barra } from '../ui.js';
 import { periodoHTML, ligarPeriodo, periodoAtual, rotuloPeriodo } from '../components/periodo.js';
 import { calendarioHTML, ligarCalendario } from '../components/calendario.js';
-import { barras, selo as seloVar } from '../components/graficos.js';
+import { barras, selo as seloVar, formasHTML } from '../components/graficos.js';
+import { resumoFormas } from '../formas.js';
+import { contaPorId } from '../state.js';
 import { selo } from '../components/visual.js';
 import { abrirFormLancamento } from './form-lancamento.js';
 import { orcamentoCategorias } from '../calc.js';
@@ -114,6 +116,12 @@ export function render(el) {
           ${contas.length > 1 ? `<tfoot><tr><td>Total</td><td class="num opc">${brl(totIni)}</td><td class="num"><b>${brl(totFim)}</b></td><td class="num ${totFim - totIni >= 0 ? 'pos' : 'neg'}">${totFim - totIni >= 0 ? '+' : ''}${brl(totFim - totIni)}</td><td></td></tr></tfoot>` : ''}
         </table></div>
         ${fim > hoje() ? `<p class="dica">Saldo final considera só o que já foi pago/recebido até ${fmtData(ateHoje)}; pendências aparecem em “A receber” e “A pagar”.</p>` : ''}
+      </section>
+
+      <section class="cartao-bloco span2" data-formas>
+        <h2>Por forma de pagamento</h2>
+        <p class="dica">De onde saem os gastos e por onde entra o dinheiro no período. Toque numa linha para ver a lista.</p>
+        ${formasHTML(resumoFormas(S.lancs, { ini, fim, contaPorId, categorias: S.categorias }))}
       </section>
 
       <section class="cartao-bloco">

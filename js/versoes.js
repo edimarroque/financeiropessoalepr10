@@ -1,6 +1,14 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.11', data: '2026-12-19', titulo: 'Por forma de pagamento',
+    novidades: [
+      '💳 Painel e Dashboards (Visão geral) ganharam o bloco “Por forma de pagamento”: de um lado os Gastos (Crédito dos cartões, Pix, Débito na conta, Boleto e Ticket), do outro as Entradas (Salário/férias/13º, Pix/transferência, Rendimentos e Ticket).',
+      'Cada lado mostra o total, uma barra com a proporção e uma linha por forma com quantidade, valor e %. Tocar numa linha abre Lançamentos só com aquela forma (filtro novo). Os estornos já descontam da forma da compra, então os totais batem com os cartões do Painel.',
+    ],
+    correcoes: ['Nenhum dado gravado foi alterado: a forma é descoberta pelo cartão/conta e pelo texto original do banco.'],
+  },
+  {
     versao: '1.6.12.10', data: '2026-12-19', titulo: 'Estornos descontam dos gastos',
     novidades: [
       '↩️ Receitas na categoria “Estornos” (compra cancelada, reembolso, parte que outra pessoa pagou) não contam mais como ganho: elas descontam dos Gastos do mês. O saldo não muda. Ex.: dezembro/2026 — o Airbnb cancelado (R$ 2.672,20) aparecia nos Gastos e o estorno nos Ganhos; agora os dois se anulam.',

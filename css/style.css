@@ -978,3 +978,23 @@ a.kpi.clicavel::before { content: "ver contas →"; }
   .kpi, .cartao-bloco, .item, .btn, .linha-cartao, .aviso-perdas, .orc-item, .bh-linha, .ck-linha { transition: none; }
   .kpi:hover, .cartao-bloco:hover, .item:hover, .btn:hover, .linha-cartao:hover, .aviso-perdas:hover, .orc-item:hover, .bh-linha:hover, .ck-linha:hover { transform: none !important; }
 }
+
+/* v1.6.12.11 — por forma de pagamento */
+.formas-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 28px; }
+.fp-cab { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.fp-cab span { font-size: .78rem; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
+.fp-cab b { font-size: 1.25rem; letter-spacing: -.02em; }
+.fp-pilha { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: var(--fundo-2); gap: 2px; margin-bottom: 10px; }
+.fp-pilha i { display: block; height: 100%; min-width: 3px; }
+.fp-lista { display: flex; flex-direction: column; }
+.fp-linha { display: grid; grid-template-columns: minmax(0, 1fr) 44px 112px 40px; column-gap: 10px; row-gap: 5px; align-items: center; padding: 9px 8px; border-top: 1px solid var(--borda); border-radius: 10px; cursor: pointer; }
+.fp-linha:first-child { border-top: 0; }
+.fp-nome { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+.fp-nome i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.fp-qtd { text-align: right; color: var(--suave); font-size: .8rem; }
+.fp-valor { text-align: right; font-variant-numeric: tabular-nums; }
+.fp-pct { text-align: right; color: var(--suave); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.fp-trilho { grid-column: 1 / -1; height: 4px; background: var(--fundo-2); border-radius: 99px; overflow: hidden; }
+.fp-trilho span { display: block; height: 100%; border-radius: 99px; }
+@media (hover: hover) { .fp-linha:hover { background: color-mix(in srgb, var(--acento) 6%, transparent); transform: translateY(-1px); box-shadow: 0 8px 18px -12px rgba(15, 23, 42, .35); } }
+.fp-linha { transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease; }

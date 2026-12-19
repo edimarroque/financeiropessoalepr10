@@ -160,3 +160,25 @@ if (typeof document !== 'undefined' && !window.__dicas) {
   window.addEventListener('scroll', esconderDica, { passive: true });
   window.addEventListener('hashchange', esconderDica);
 }
+
+/** v1.6.12.11: bloco "Por forma de pagamento" — duas colunas alinhadas (gastos e entradas); cada linha abre Lançamentos filtrado */
+export function formasHTML(rf) {
+  const coluna = (titulo, itens, tipo, classe) => {
+    const total = itens.reduce((s, x) => s + x.total, 0);
+    if (!itens.length) return `<div class="fp-col"><div class="fp-cab"><span>${titulo}</span><b>${brl(0)}</b></div><p class="dica">Nada no período.</p></div>`;
+    const pctx = (v) => (total ? (v / total) * 100 : 0);
+    return `<div class="fp-col">
+      <div class="fp-cab"><span>${titulo}</span><b class="${classe}">${brl(total)}</b></div>
+      <div class="fp-pilha" role="img" aria-label="Proporção por forma">${itens.map((x) => `<i style="width:${pctx(x.total).toFixed(2)}%;background:${x.cor}" data-dica="${esc(`${x.nome}\n${brl(x.total)} · ${pctx(x.total).toFixed(1).replace('.', ',')}%`)}"></i>`).join('')}</div>
+      <div class="fp-lista">${itens.map((x) => `
+        <div class="fp-linha clicavel" data-ir-lanc="tipo=${tipo}&forma=${x.forma}" role="link" tabindex="0" title="Ver a lista">
+          <span class="fp-nome"><i style="background:${x.cor}"></i>${esc(x.nome)}</span>
+          <span class="fp-qtd">${x.qtd}x</span>
+          <b class="fp-valor">${brl(x.total)}</b>
+          <span class="fp-pct">${Math.round(pctx(x.total))}%</span>
+          <span class="fp-trilho"><span style="width:${Math.max(1.5, pctx(x.total)).toFixed(1)}%;background:${x.cor}"></span></span>
+        </div>`).join('')}</div>
+    </div>`;
+  };
+  return `<div class="formas-grade">${coluna('Gastos', rf.saidas, 'saida', 'neg')}${coluna('Entradas', rf.entradas, 'entrada', 'pos')}</div>`;
+}
