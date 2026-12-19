@@ -924,3 +924,29 @@ details.cartao-bloco > summary { cursor: pointer; }
 }
 .an-c { display: none; }
 @media (max-width: 560px) { .an-em { display: none; } .an-c { display: inline; } .an-seg button { white-space: nowrap; } .an-seg .an-n { margin-left: 2px; } }
+
+/* v1.6.11.1 — checklist de importações */
+.ck-topo { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.ck-topo h2 { margin: 0 0 2px; }
+.ck-num { text-align: right; white-space: nowrap; }
+.ck-num b { display: block; font-size: 1.5rem; line-height: 1.1; }
+.ck-nav { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; }
+.ck-nav .espaco { flex: 1; }
+.ck-barra { height: 6px; margin-bottom: 4px; }
+.ck-barra .barra-preench { background: var(--verde); }
+.ck-dia h3 { font-size: .85rem; color: var(--suave); margin: 14px 0 2px; font-weight: 650; }
+.ck-linha { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--borda); }
+.ck-dia h3 + .ck-linha { border-top: 0; }
+.ck-ic { width: 22px; text-align: center; flex: none; }
+.ck-meio { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ck-meio a { color: var(--texto); text-decoration: none; font-weight: 600; }
+.ck-meio a:hover { text-decoration: underline; }
+.ck-fim { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.ck-futuro .ck-meio a, .ck-antes .ck-meio a { color: var(--suave); font-weight: 500; }
+.ck-atrasado { background: color-mix(in srgb, var(--vermelho) 5%, transparent); }
+.ck-hoje { color: var(--amarelo); }
+.aviso-checklist { background: color-mix(in srgb, var(--amarelo) 9%, var(--cartao)); }
+.aviso-checklist small { color: var(--amarelo); }
+.ck-ajuste { display: grid; gap: 8px; margin: 10px 0; }
+.ck-aj-linha { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; gap: 8px; align-items: center; }
+@media (max-width: 640px) { .ck-linha { flex-wrap: wrap; } .ck-fim { width: 100%; justify-content: flex-start; padding-left: 32px; } .ck-aj-linha { grid-template-columns: 1fr 90px; } }

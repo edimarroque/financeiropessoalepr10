@@ -1,6 +1,17 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.11.1', data: '2026-12-19', titulo: '✅ Checklist do que trazer para o app',
+    novidades: [
+      '✅ A tela Importar abre com o “Checklist de importações” do mês: o que trazer em cada dia. Padrão: dia 1 extratos (21 ao fim do mês), saldo das caixinhas e corretora; dia 10 faturas dos cartões; dia 11 extratos (1 a 10); dia 21 extratos (11 a 20).',
+      'O ✅ é automático: ao importar o extrato, a fatura ou a B3/Rico, o app vê no Histórico de importações o período coberto e marca o item com a data. A caixinha fica ✅ quando você confere o saldo dela (🔄). Para o resto, há o botão “✅ Trouxe” (com Desfazer).',
+      'Pendentes ficam em ⏳ (é hoje) ou 🔴 (com os dias de atraso). O botão “📥 Importar” já abre a escolha do arquivo com a conta/cartão (e o vencimento) certos; tocar no nome abre o Histórico filtrado naquela conta.',
+      '⚙️ “Ajustar dias”: mude os dias de cada item ou tire um item do checklist. Setas ‹ › mostram outros meses.',
+      '📋 No Painel, uma faixa mostra quantos itens faltam trazer. No Telegram, o bot avisa às 08:00 no dia de trazer (e 2 dias depois, se ainda faltar), só com o que está pendente.',
+    ],
+    correcoes: ['Nenhum lançamento é criado, alterado ou apagado pelo checklist — os ajustes e marcas ficam no seu perfil.'],
+  },
+  {
     versao: '1.6.12.7', data: '2026-12-19', titulo: 'Análise mais fácil de ler',
     novidades: [
       '🎨 A seção 🔍 Análise ganhou visual de app: fundo colorido suave, blocos de resumo por tipo (cada um com sua cor e o número de casos — toque para filtrar) e abas em formato de botão.',
@@ -436,7 +447,6 @@ export const VERSOES = [
 ];
 
 export const PROXIMAS = [
-  '⏭️ v1.6.11.1: checklist semanal de importações por conta/cartão/investimento (✅/⏳/⚠️ por semana, frequência por item, contador de pendentes e lembrete semanal no Telegram).',
   '⏭️ v1.6.11.2: imposto certo em RDB/CDB reaplicado no vencimento e botão “Quanto posso sacar só do rendimento”.',
   '⏭️ v1.7.1: Cartões melhor no desktop.',
   '💡 Continue anotando ideias no campo “Sugestões de melhorias” acima — cada item vira uma versão nova.',

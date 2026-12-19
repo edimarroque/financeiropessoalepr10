@@ -20,6 +20,8 @@ const fmtPeriodo = (i) => (i.ini ? (i.ini === i.fim ? fmtData(i.ini) : `${fmtDat
 const seloStatus = (s) => `<span class="selo ${s === 'ok' ? 'bom' : s === 'diferenca' ? 'ruim' : 'neutro'}">${STATUS_ROT[s] || s}</span>`;
 
 export function render(el) {
+  // v1.6.11.1: vindo do checklist, abre já filtrado na conta/cartão
+  try { const d = sessionStorage.getItem('hiDestino'); if (d) { sessionStorage.removeItem('hiDestino'); Object.keys(filtros).forEach((k) => filtros[k] = ''); filtros.destino = d; } } catch { /* */ }
   if (telegramIds === null) {
     telegramIds = new Set();
     db.listar('caixa_entrada', 'created_at', false)

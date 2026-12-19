@@ -15,6 +15,7 @@ import * as db from '../db.js';
 import { recarregarCadastros, recarregarLancamentos } from '../state.js';
 import { perdidoNoPeriodo, casosNoPeriodo } from './perdas.js';
 import { TIPOS_PERDA } from '../perdas.js';
+import { faixaChecklistHTML } from '../components/checklist.js';
 
 function saudacao() {
   const h = new Date().getHours();
@@ -81,6 +82,7 @@ export function render(el) {
     </section>
 
     ${perd.total > 0 ? `<a class="aviso-perdas" href="#/perdas" data-perdas>🕳️ <span>Você perdeu <b>${brl(perd.total)}</b> neste período com ${perdTipos.slice(0, 3).map(([t, v]) => `${TIPOS_PERDA[t].nome.toLowerCase()} (${brl(v)})`).join(', ')}${perdTipos.length > 3 ? '…' : ''}.</span><small>ver onde →</small></a>` : ''}
+    ${faixaChecklistHTML()}
     ${casos.abertos.length || casos.contestar.length ? `<a class="aviso-perdas aviso-analise" href="#/perdas" data-analise-painel>🔍 <span><b>${casos.abertos.length}</b> ponto(s) para conferir neste período (duplicidades, reajustes, cobranças novas…)${casos.contestar.length ? ` · ${casos.contestar.length} em contestação (${brl(casos.emDisputa)})` : ''}.</span><small>analisar →</small></a>` : ''}
 
     <div class="grade-painel">

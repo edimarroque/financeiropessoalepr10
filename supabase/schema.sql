@@ -881,3 +881,24 @@ revoke all on public.investimentos_posicoes from anon, public;
 -- v1.6.12.2: atualização ao vivo (Supabase Realtime). O RLS de cada tabela vale também para o Realtime.
 alter publication supabase_realtime add table public.lancamentos, public.contas, public.cartoes, public.categorias, public.investimentos,
   public.investimentos_historico, public.lotes_importacao, public.caixa_entrada, public.metas, public.dividas;
+
+-- v1.6.11.1: dados do checklist de importações para o aviso do Telegram (api/cron.js)
+create or replace function public.srv_checklist(p_segredo text, p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not privado.segredo_ok(p_segredo) then raise exception 'não autorizado'; end if;
+  return jsonb_build_object(
+    'preferencias', (select p.preferencias from public.perfis p where p.user_id = p_user limit 1),
+    'contas', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'nome', c.nome, 'tipo', c.tipo, 'ativo', c.ativo, 'fora_patrimonio', c.fora_patrimonio)) from public.contas c where c.user_id = p_user), '[]'),
+    'cartoes', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'nome', c.nome, 'ativo', c.ativo, 'dia_vencimento', c.dia_vencimento)) from public.cartoes c where c.user_id = p_user), '[]'),
+    'investimentos', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nome', i.nome, 'ativo', i.ativo, 'subtipo', i.subtipo)) from public.investimentos i where i.user_id = p_user), '[]'),
+    'lotes', coalesce((select jsonb_agg(to_jsonb(l) - 'conferencia_info') from public.lotes_importacao l where l.user_id = p_user), '[]'),
+    'lancs', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'lote_id', x.lote_id, 'conta_id', x.conta_id, 'conta_destino_id', x.conta_destino_id, 'cartao_id', x.cartao_id,
+        'tipo', x.tipo, 'valor', x.valor, 'data_movimento', x.data_movimento, 'data_pagamento', x.data_pagamento, 'parcela_num', x.parcela_num))
+      from public.lancamentos x where x.user_id = p_user and x.lote_id is not null and x.data_movimento >= (current_date - 400)), '[]'),
+    'historico', coalesce((select jsonb_agg(jsonb_build_object('investimento_id', h.investimento_id, 'data', h.data, 'tipo', h.tipo, 'created_at', h.created_at))
+      from public.investimentos_historico h where h.user_id = p_user and h.tipo = 'saldo' and h.data >= (current_date - 400)), '[]')
+  );
+end $$;
+revoke execute on function public.srv_checklist(text, uuid) from public, authenticated;
+grant execute on function public.srv_checklist(text, uuid) to anon;

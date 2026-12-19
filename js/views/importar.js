@@ -9,6 +9,7 @@ import { esc, brl, toast, confirmar, comCarregando } from '../ui.js';
 import { sugerir } from '../categorizar.js';
 import { chamarApi, paraBase64 } from '../servicos/api.js';
 import { statusConferencia } from '../importacoes.js';
+import { checklistHTML, ligarChecklist } from '../components/checklist.js';
 import { lerCSV, lerOFX, textoDoPDF, itensDaFatura, lerPdfComIA, lerImagensComIA, decodificar, normDesc, chavesDesc, mesmaDescricao, cartaoNoNomeArquivo } from '../import/parsers.js';
 
 // estado da importação em andamento
@@ -19,6 +20,8 @@ let picAviso = 0;
 let caixa = null; // itens da Caixa de entrada (carregados sob demanda)
 // v1.6.11: "Reimportar" do Histórico — arquivo do Drive a carregar quando a tela abrir
 let reimportar = null;
+// v1.6.11.1: destino escolhido pelo checklist ("📥 Importar") — usado quando o arquivo for escolhido
+let preDestino = null;
 
 /** Histórico de importações → Reimportar: abre o Importar com o arquivo original do Drive já escolhido */
 export function reimportarDoDrive(info) {
@@ -40,6 +43,7 @@ function renderInicio(el) {
   const cartoes = S.cartoes.filter((c) => c.ativo), contas = S.contas.filter((c) => c.ativo);
   el.innerHTML = `
     <div class="topo-tela"><h1>Importar</h1></div>
+    <section class="cartao-bloco ck-bloco" data-checklist>${checklistHTML()}</section>
     <section class="cartao-bloco" data-caixa>${caixaHTML()}</section>
     <section class="cartao-bloco"><div class="b3-linha"><span>📈 <b>Investimentos da B3 e da Rico</b> (Excel: Movimentação, Negociação, Posição e extrato da Rico) — com conferência antes de gravar</span><a class="btn btn-peq" href="#/b3">Abrir</a></div></section>
     <section class="cartao-bloco">
@@ -145,11 +149,25 @@ function renderInicio(el) {
       const o = ops.find((op) => cartaoNoNomeArquivo(op.textContent, nome)) || ops[0];
       if (o) selDest.value = o.value;
     }
+    if (preDestino && selDest.querySelector(`option[value="${preDestino.destino}"]`)) selDest.value = preDestino.destino;
     dest.hidden = false;
-    opcoesVenc(); visibilidade();
+    opcoesVenc();
+    if (preDestino?.venc && selDest.value === preDestino.destino) {
+      if (!selVenc.querySelector(`option[value="${preDestino.venc}"]`)) selVenc.insertAdjacentHTML('afterbegin', `<option value="${preDestino.venc}">${fmtData(preDestino.venc)}</option>`);
+      selVenc.value = preDestino.venc; atualizarPaga();
+    }
+    preDestino = null;
+    visibilidade();
     if (origem) dest.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   arq.onchange = () => escolher(arq.files[0], null, arq.files);
+  ligarChecklist(el.querySelector('[data-checklist]'), (l) => {
+    preDestino = { destino: l.item.tipo === 'fatura' ? `cartao:${l.item.ref}` : `conta:${l.item.ref}`, venc: l.venc || null };
+    if (l.item.tipo === 'corretora') { location.hash = '#/b3'; return; }
+    el.querySelector('[data-nome]').textContent = `Escolha o ${l.item.tipo === 'fatura' ? 'PDF da fatura' : 'extrato'} de ${l.item.nome} (${l.item.tipo === 'fatura' ? 'venc. ' + fmtData(l.venc) : fmtData(l.ini) + ' a ' + fmtData(l.fim)}).`;
+    arq.closest('.cartao-bloco').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    try { arq.click(); } catch { /* alguns navegadores só abrem com toque direto */ }
+  }, () => render(el));
   ligarCaixa(el, escolher);
   selDest.onchange = () => { opcoesVenc(); visibilidade(); };
   selVenc.onchange = atualizarPaga;
