@@ -850,31 +850,77 @@ details.cartao-bloco > summary { cursor: pointer; }
 .cb-linha { grid-template-columns: 96px minmax(0, 1fr) 104px; }
 @media (max-width: 760px) { .cb-linha { grid-template-columns: 82px minmax(0, 1fr) 92px; } }
 
-/* v1.6.12.6: seção Análise em Onde perco dinheiro */
-.analise .abas { margin-top: 6px; }
-.filtros-analise { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
-.chip-sel { background: var(--acento-claro); border-color: var(--acento); color: var(--acento); font-weight: 650; }
+/* v1.6.12.7: seção Análise com visual de app */
+.analise { background: linear-gradient(180deg, var(--acento-claro) 0%, var(--fundo-2) 140px); border: 1px solid var(--borda); border-radius: var(--raio); padding: 18px; margin-bottom: 14px; }
+.an-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.an-cab h2 { margin: 0 0 2px; }
+.an-cab .dica { margin: 0; }
+.an-disputa { background: var(--cartao); border-radius: 12px; padding: 8px 14px; text-align: right; box-shadow: var(--sombra); border-left: 4px solid var(--vermelho); }
+.an-disputa small { display: block; color: var(--suave); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
+.an-disputa b { color: var(--vermelho); font-size: 1.1rem; }
+.an-barra { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 12px; }
+.an-seg { background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px; padding: 3px; }
+.an-seg button { padding: 7px 14px; }
+.an-seg .an-n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 99px; background: var(--fundo-2); font-size: .74rem; text-align: center; }
+.an-seg button.sel .an-n { background: var(--acento); color: #fff; }
 .chk-analise { display: inline-flex; gap: 6px; align-items: center; font-size: .84rem; color: var(--suave); margin-left: auto; cursor: pointer; }
-.lista-casos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 12px; }
-.caso-analise { border: 1px solid var(--borda); border-radius: 14px; padding: 12px 14px; background: var(--cartao); min-width: 0; }
-.caso-analise.caso-antigo { border-color: var(--vermelho); }
-.caso-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.caso-grupo { font-size: .74rem; color: var(--suave); font-weight: 650; text-transform: uppercase; letter-spacing: .02em; width: 100%; }
-.caso-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.caso-motivo { margin: 6px 0 8px; font-size: .88rem; }
-.caso-lancs { width: 100%; border-collapse: collapse; font-size: .82rem; }
-.caso-lancs td { padding: 4px 6px 4px 0; border-top: 1px solid var(--borda); vertical-align: top; }
-.caso-lancs td:first-child { white-space: nowrap; color: var(--suave); }
-.caso-lancs td:last-child { text-align: right; white-space: nowrap; }
-.caso-lancs .btn-link { text-align: left; padding: 0; word-break: break-word; }
-.caso-orig { color: var(--suave); white-space: nowrap; }
-.caso-status { font-size: .8rem; color: var(--suave); margin: 8px 0 0; }
-.caso-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
-.caso-nota { flex: 1 1 180px; min-width: 0; padding: 6px 10px; border: 1px solid var(--borda); border-radius: 9px; background: var(--fundo, transparent); color: var(--texto); font: inherit; font-size: .82rem; }
-.caso-acoes .btn { font-size: .76rem; white-space: nowrap; }
-.aviso-analise { background: color-mix(in srgb, var(--acento) 7%, var(--cartao)); }
-.aviso-analise small { color: var(--acento); }
-@media (max-width: 560px) { .lista-casos { grid-template-columns: 1fr; } .chk-analise { margin-left: 0; } .caso-orig { display: none; } }
-.aviso-analise { border-color: color-mix(in srgb, var(--acento) 22%, var(--borda)); }
 .chk-analise input { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--acento); }
-.caso-acoes .caso-nota { flex: 1 1 100%; }
+.an-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.an-tile { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; border: 1px solid var(--borda); background: var(--cartao); border-radius: 14px; padding: 10px 12px; cursor: pointer; font: inherit; color: var(--texto); box-shadow: var(--sombra); transition: transform .12s, border-color .12s; }
+.an-tile:hover { transform: translateY(-1px); border-color: var(--cg); }
+.an-tile .an-ic { grid-row: span 2; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 1.05rem; background: color-mix(in srgb, var(--cg) 14%, var(--cartao)); }
+.an-tile b { font-size: 1.25rem; line-height: 1.1; color: var(--cg); }
+.an-tile small { color: var(--suave); font-size: .74rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-tile.zero { opacity: .55; box-shadow: none; }
+.an-tile.zero b { color: var(--suave); }
+.an-tile.sel { border-color: var(--cg); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cg) 35%, transparent); }
+.an-filtro { font-size: .84rem; color: var(--suave); margin: -4px 0 10px; }
+.an-grupo { margin-top: 12px; }
+.an-grupo h3 { display: flex; align-items: center; gap: 8px; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); margin: 0 0 8px 2px; }
+.an-grupo h3 span { background: color-mix(in srgb, var(--cg) 15%, var(--cartao)); color: var(--cg); border-radius: 99px; padding: 1px 8px; font-size: .74rem; }
+.lista-casos { display: flex; flex-direction: column; gap: 8px; }
+.caso-analise { background: var(--cartao); border: 1px solid var(--borda); border-left: 4px solid var(--cg); border-radius: 12px; box-shadow: var(--sombra); overflow: hidden; }
+.caso-analise.caso-antigo { border-color: var(--vermelho); }
+.caso-linha { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 14px; cursor: pointer; list-style: none; }
+.caso-linha::-webkit-details-marker { display: none; }
+.caso-linha:hover { background: color-mix(in srgb, var(--cg) 4%, var(--cartao)); }
+.caso-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--cg) 14%, var(--cartao)); font-size: 1rem; }
+.caso-txt { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.caso-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caso-resumo { color: var(--texto); opacity: .8; font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caso-meta { color: var(--suave); font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caso-tag { display: inline-block; color: var(--cg); font-weight: 700; margin-right: 6px; }
+.caso-st { color: var(--vermelho); font-weight: 650; }
+.caso-valor { text-align: right; font-weight: 750; color: var(--cg); white-space: nowrap; }
+.caso-valor small { display: block; font-weight: 500; color: var(--suave); font-size: .68rem; }
+.caso-seta { color: var(--suave); font-size: 1.3rem; transition: transform .15s; }
+.caso-analise[open] .caso-seta { transform: rotate(90deg); }
+.caso-analise[open] .caso-linha { border-bottom: 1px solid var(--borda); }
+.caso-corpo { padding: 10px 14px 14px 60px; background: color-mix(in srgb, var(--cg) 3%, var(--cartao)); }
+.caso-lancs { list-style: none; margin: 0 0 10px; padding: 0; }
+.caso-lancs li { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--borda); font-size: .84rem; }
+.caso-lancs li:first-child { border-top: 0; }
+.cl-data, .cl-orig { color: var(--suave); white-space: nowrap; }
+.cl-nome { text-align: left; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caso-lancs b { white-space: nowrap; }
+.caso-status { font-size: .8rem; color: var(--suave); margin: 0 0 8px; }
+.caso-nota { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 10px; background: var(--cartao); color: var(--texto); font: inherit; font-size: .84rem; margin-bottom: 8px; }
+.caso-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.caso-acoes .btn { font-size: .78rem; white-space: nowrap; }
+.caso-acoes .bt-ok { border-color: color-mix(in srgb, var(--verde, #10b981) 40%, var(--borda)); }
+.caso-acoes .bt-contestar { border-color: color-mix(in srgb, #f59e0b 45%, var(--borda)); }
+.an-vazio { background: var(--cartao); border-radius: 12px; padding: 22px; text-align: center; color: var(--suave); }
+.aviso-analise { background: color-mix(in srgb, var(--acento) 7%, var(--cartao)); border-color: color-mix(in srgb, var(--acento) 22%, var(--borda)); }
+.aviso-analise small { color: var(--acento); }
+@media (max-width: 1100px) { .an-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .analise { padding: 14px 12px; }
+  .an-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .an-seg { width: 100%; display: flex; } .an-seg button { flex: 1; padding: 7px 6px; font-size: .8rem; }
+  .chk-analise { margin-left: 0; }
+  .caso-linha { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 10px; } .caso-seta { display: none; }
+  .caso-corpo { padding: 10px; }
+  .caso-lancs li { grid-template-columns: 74px minmax(0, 1fr) auto; } .cl-orig { display: none; }
+}
+.an-c { display: none; }
+@media (max-width: 560px) { .an-em { display: none; } .an-c { display: inline; } .an-seg button { white-space: nowrap; } .an-seg .an-n { margin-left: 2px; } }

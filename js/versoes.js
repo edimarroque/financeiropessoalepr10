@@ -1,6 +1,15 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.7', data: '2026-12-19', titulo: 'Análise mais fácil de ler',
+    novidades: [
+      '🎨 A seção 🔍 Análise ganhou visual de app: fundo colorido suave, blocos de resumo por tipo (cada um com sua cor e o número de casos — toque para filtrar) e abas em formato de botão.',
+      '📋 Cada caso virou uma linha compacta: ícone, nome, motivo em uma linha, data e cartão/conta, e o valor à direita. Toque na linha para abrir os lançamentos, a nota e os botões (só um aberto por vez).',
+      'Os casos ficam agrupados por tipo (Duplicidades, Reajustes, Cobranças novas, Fora do normal, Parcelas).',
+    ],
+    correcoes: ['Nenhum dado já gravado foi alterado.'],
+  },
+  {
     versao: '1.6.12.6', data: '2026-12-19', titulo: '🔍 Análise: confira se está tudo certo',
     novidades: [
       '🔍 Onde perco dinheiro ganhou a seção “Análise”: uma lista de casos para você conferir. Ela mostra duplicidades (mesma cobrança 2× ou a mesma assinatura mais de uma vez no mês, como a Netflix), reajustes (ex.: Netflix de 20,90 para 25,90), cobranças novas que começaram a se repetir, lugares nunca vistos com valor alto, valores muito acima do costume, cobranças-teste de ~R$ 1 no cartão e parcelas repetidas ou depois do fim.',

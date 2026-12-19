@@ -17,48 +17,68 @@ let abaAnalise = 'abertos', grupoAnalise = '', soCartao = false;
 export function casosNoPeriodo() { return analisarCasos(S.lancs, S.categorias, refsPeriodo(), statusAnalise(), { cartoes: S.cartoes, contas: S.contas }); }
 const STATUS_TXT = { contestar: '⚠️ Em contestação', resolvido: '✔️ Resolvido', ok: '✅ É isso mesmo' };
 
+const CORES_GRUPO = { duplicidade: '#e11d48', reajuste: '#f59e0b', nova: '#6366f1', estranho: '#0ea5e9', parcela: '#14b8a6' };
+const CURTO = { duplicidade: 'Duplicidade', reajuste: 'Reajuste', nova: 'Nova cobrança', estranho: 'Fora do normal', parcela: 'Parcela' };
+let abertoCaso = '';
+
 function casoHTML(c, hoje) {
   const antiga = c.status === 'contestar' && contestacaoAntiga(c.info, hoje);
   const g = GRUPOS_ANALISE[c.grupo];
+  const l0 = c.lancs[c.lancs.length - 1];
+  const origens = [...new Set(c.lancs.map((l) => l.origem).filter(Boolean))].join(' + ');
   const botoes = c.status === 'aberto'
-    ? `<button class="btn btn-peq" data-acao="ok" title="Não apontar mais este caso">✅ É isso mesmo</button><button class="btn btn-peq" data-acao="contestar" title="Acompanhar a contestação (não muda o lançamento)">⚠️ Vou contestar</button><button class="btn btn-peq" data-acao="resolvido">✔️ Resolvido</button>`
+    ? `<button class="btn btn-peq bt-ok" data-acao="ok" title="Não apontar mais este caso">✅ É isso mesmo</button><button class="btn btn-peq bt-contestar" data-acao="contestar" title="Acompanhar a contestação (não muda o lançamento)">⚠️ Vou contestar</button><button class="btn btn-peq" data-acao="resolvido">✔️ Resolvido</button>`
     : c.status === 'contestar'
-      ? `<button class="btn btn-peq" data-acao="resolvido">✔️ Resolvido</button><button class="btn btn-peq" data-acao="desfazer">↩️ Desfazer</button>`
+      ? `<button class="btn btn-peq bt-ok" data-acao="resolvido">✔️ Resolvido</button><button class="btn btn-peq" data-acao="desfazer">↩️ Desfazer</button>`
       : `<button class="btn btn-peq" data-acao="desfazer">↩️ Desfazer</button>`;
-  return `<li class="caso-analise${antiga ? ' caso-antigo' : ''}" data-caso="${esc(c.chave)}">
-    <div class="caso-cab"><span class="caso-grupo">${g.icone} ${esc(g.nome)}</span><b class="caso-nome">${esc(c.nome)}</b><span class="pill ${c.status === 'aberto' ? 'pill-vermelha' : ''}">${brl(c.valor)}</span></div>
-    <p class="caso-motivo">${esc(c.motivo)}${S.mes ? '' : ` <small>· fatura/mês ${nomeMes(c.ref)}</small>`}</p>
-    <table class="caso-lancs">${c.lancs.map((l) => `<tr><td>${fmtData(l.data)}</td><td><button class="btn-link" data-abrir="${l.id}" title="Abrir o lançamento">${esc(l.texto)}</button></td><td class="caso-orig">${esc(l.origem || '')}</td><td class="neg">${brl(l.valor)}</td></tr>`).join('')}</table>
-    ${c.status !== 'aberto' ? `<p class="caso-status">${STATUS_TXT[c.status]} em ${fmtData(c.info?.em)}${c.info?.contestadoEm ? ` · contestado em ${fmtData(c.info.contestadoEm)}` : ''}${antiga ? ' · <b>aberta há mais de 30 dias</b>' : ''}${c.info?.nota ? ` · “${esc(c.info.nota)}”` : ''}</p>` : ''}
-    <div class="caso-acoes">${c.status === 'ok' ? '' : `<input class="caso-nota" type="text" maxlength="140" placeholder="${c.status === 'contestar' ? 'Como resolveu? (ex.: estornado, era correto)' : 'Nota opcional (ex.: protocolo, liguei dia 19)'}" value="">`}${botoes}</div></li>`;
+  return `<details class="caso-analise${antiga ? ' caso-antigo' : ''}" data-caso="${esc(c.chave)}" style="--cg:${CORES_GRUPO[c.grupo]}" ${abertoCaso === c.chave ? 'open' : ''}>
+    <summary class="caso-linha">
+      <span class="caso-ic">${g.icone}</span>
+      <span class="caso-txt"><b class="caso-nome">${esc(c.nome)}</b><small class="caso-resumo">${esc(c.motivo)}</small>
+        <small class="caso-meta"><span class="caso-tag">${CURTO[c.grupo]}</span>${l0 ? fmtData(l0.data) : ''}${origens ? ` · ${esc(origens)}` : ''}${S.mes ? '' : ` · ${nomeMes(c.ref)}`}${c.status === 'contestar' ? ` · <span class="caso-st">⚠️ contestando${antiga ? ' há +30 dias' : ''}</span>` : ''}</small></span>
+      <span class="caso-valor">${brl(c.valor)}<small>${c.grupo === 'reajuste' ? 'a mais/mês' : c.grupo === 'estranho' ? 'conferir' : 'a mais'}</small></span>
+      <span class="caso-seta">›</span>
+    </summary>
+    <div class="caso-corpo">
+      <ul class="caso-lancs">${c.lancs.map((l) => `<li><span class="cl-data">${fmtData(l.data)}</span><button class="btn-link cl-nome" data-abrir="${l.id}" title="Abrir o lançamento">${esc(l.texto)}</button><span class="cl-orig">${esc(l.origem || '')}</span><b>${brl(l.valor)}</b></li>`).join('')}</ul>
+      ${c.status !== 'aberto' ? `<p class="caso-status">${STATUS_TXT[c.status]} em ${fmtData(c.info?.em)}${c.info?.contestadoEm ? ` · contestado em ${fmtData(c.info.contestadoEm)}` : ''}${antiga ? ' · <b>aberta há mais de 30 dias</b>' : ''}${c.info?.nota ? ` · “${esc(c.info.nota)}”` : ''}</p>` : ''}
+      ${c.status === 'ok' ? '' : `<input class="caso-nota" type="text" maxlength="140" placeholder="${c.status === 'contestar' ? 'Como resolveu? (ex.: estornado, era correto)' : 'Nota opcional (ex.: protocolo, liguei dia 19)'}" value="">`}
+      <div class="caso-acoes">${botoes}</div>
+    </div></details>`;
 }
 
 function analiseHTML() {
   const a = analisarCasos(S.lancs, S.categorias, refsPeriodo(), statusAnalise(), { cartoes: S.cartoes, contas: S.contas, soCartao });
   const hoje = new Date().toISOString().slice(0, 10);
-  const lista = (abaAnalise === 'contestar' ? a.contestar : abaAnalise === 'fechados' ? a.fechados : a.abertos).filter((c) => !grupoAnalise || c.grupo === grupoAnalise);
   const base = abaAnalise === 'contestar' ? a.contestar : abaAnalise === 'fechados' ? a.fechados : a.abertos;
-  const contGrupo = (g) => base.filter((c) => c.grupo === g).length;
-  return `<section class="cartao-bloco analise" id="analise" data-analise>
-    <div class="cab-lista"><h2>🔍 Análise — está tudo certo?</h2>${a.contestar.length ? `<span class="pill pill-vermelha" title="Valor em contestação">em disputa ${brl(a.emDisputa)}</span>` : ''}</div>
-    <p class="dica">Casos para você conferir: duplicidades, reajustes, cobranças novas, desconhecidos e parcelas estranhas. <b>Só acompanhamento</b> — os botões guardam onde está cada caso e nunca alteram, apagam ou criam lançamentos.</p>
-    <div class="abas">
-      <button class="aba ${abaAnalise === 'abertos' ? 'ativa' : ''}" data-aba-analise="abertos">Para analisar (${a.abertos.length})</button>
-      <button class="aba ${abaAnalise === 'contestar' ? 'ativa' : ''}" data-aba-analise="contestar">Em contestação (${a.contestar.length})</button>
-      <button class="aba ${abaAnalise === 'fechados' ? 'ativa' : ''}" data-aba-analise="fechados">Resolvidos e conferidos (${a.fechados.length})</button>
+  const lista = base.filter((c) => !grupoAnalise || c.grupo === grupoAnalise);
+  const grupos = Object.keys(GRUPOS_ANALISE).map((g) => ({ g, itens: lista.filter((c) => c.grupo === g) })).filter((x) => x.itens.length);
+  const tile = (g) => { const n = base.filter((c) => c.grupo === g).length; const x = GRUPOS_ANALISE[g];
+    return `<button class="an-tile ${grupoAnalise === g ? 'sel' : ''} ${n ? '' : 'zero'}" data-grupo-analise="${grupoAnalise === g ? '' : g}" style="--cg:${CORES_GRUPO[g]}" title="${esc(x.dica)}"><span class="an-ic">${x.icone}</span><b>${n}</b><small>${esc(x.nome)}</small></button>`; };
+  return `<section class="analise" id="analise" data-analise>
+    <div class="an-cab">
+      <div><h2>🔍 Análise — está tudo certo?</h2><p class="dica">Só acompanhamento: os botões guardam onde está cada caso e nunca alteram lançamentos.</p></div>
+      ${a.contestar.length ? `<div class="an-disputa"><small>em disputa</small><b>${brl(a.emDisputa)}</b></div>` : ''}
     </div>
-    <div class="filtros-analise">
-      <button class="chip ${!grupoAnalise ? 'chip-sel' : ''}" data-grupo-analise="">Todos</button>
-      ${Object.entries(GRUPOS_ANALISE).map(([g, x]) => `<button class="chip ${grupoAnalise === g ? 'chip-sel' : ''}" data-grupo-analise="${g}" title="${esc(x.dica)}">${x.icone} ${esc(x.nome)} (${contGrupo(g)})</button>`).join('')}
+    <div class="an-barra">
+      <div class="seg-peq an-seg">
+        <button class="${abaAnalise === 'abertos' ? 'sel' : ''}" data-aba-analise="abertos">Para analisar <span class="an-n">${a.abertos.length}</span></button>
+        <button class="${abaAnalise === 'contestar' ? 'sel' : ''}" data-aba-analise="contestar"><span class="an-em">Em c</span><span class="an-c">C</span>ontestação <span class="an-n">${a.contestar.length}</span></button>
+        <button class="${abaAnalise === 'fechados' ? 'sel' : ''}" data-aba-analise="fechados">Resolvidos <span class="an-n">${a.fechados.length}</span></button>
+      </div>
       <label class="chk-analise"><input type="checkbox" data-so-cartao ${soCartao ? 'checked' : ''}> só cartões de crédito</label>
     </div>
-    ${lista.length ? `<ul class="lista-casos">${lista.map((c) => casoHTML(c, hoje)).join('')}</ul>` : `<p class="dica">${abaAnalise === 'abertos' ? '🎉 Nada fora do normal neste período.' : 'Nenhum caso aqui.'}</p>`}
+    <div class="an-tiles">${Object.keys(GRUPOS_ANALISE).map(tile).join('')}</div>
+    ${grupoAnalise ? `<p class="an-filtro">Mostrando só <b>${esc(GRUPOS_ANALISE[grupoAnalise].nome)}</b> · <button class="btn-link" data-grupo-analise="">ver todos</button></p>` : ''}
+    ${grupos.length ? grupos.map(({ g, itens }) => `<div class="an-grupo" style="--cg:${CORES_GRUPO[g]}"><h3>${GRUPOS_ANALISE[g].icone} ${esc(GRUPOS_ANALISE[g].nome)} <span>${itens.length}</span></h3><div class="lista-casos">${itens.map((c) => casoHTML(c, hoje)).join('')}</div></div>`).join('')
+      : `<div class="an-vazio">${abaAnalise === 'abertos' ? '🎉 Nada fora do normal neste período.' : 'Nenhum caso aqui.'}</div>`}
   </section>`;
 }
 
 function ligarAnalise(el, rerender) {
   el.querySelectorAll('[data-aba-analise]').forEach((b) => b.onclick = () => { abaAnalise = b.dataset.abaAnalise; rerender(); });
   el.querySelectorAll('[data-grupo-analise]').forEach((b) => b.onclick = () => { grupoAnalise = b.dataset.grupoAnalise; rerender(); });
+  el.querySelectorAll('details.caso-analise').forEach((d) => d.addEventListener('toggle', () => { if (d.open) { abertoCaso = d.dataset.caso; el.querySelectorAll('details.caso-analise[open]').forEach((o) => { if (o !== d) o.open = false; }); } else if (abertoCaso === d.dataset.caso) abertoCaso = ''; }));
   const chk = el.querySelector('[data-so-cartao]'); if (chk) chk.onchange = () => { soCartao = chk.checked; rerender(); };
   const casos = analisarCasos(S.lancs, S.categorias, refsPeriodo(), statusAnalise(), { cartoes: S.cartoes, contas: S.contas }).casos;
   el.querySelectorAll('[data-caso] [data-acao]').forEach((b) => b.onclick = async () => {
