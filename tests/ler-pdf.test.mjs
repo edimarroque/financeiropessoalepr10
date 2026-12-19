@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 process.env.GEMINI_API_KEY = 'x';
 process.env.GEMINI_MODELS = 'm1';
+process.env.LER_PDF_SEM_RESERVA = '1';
 const { default: handler } = await import('../api/ler-pdf.js');
 
 let prompts = [], modo = 'ok';
@@ -32,4 +33,10 @@ process.env.LER_PDF_TEMPO_MAX = '6000'; modo = 'lento';
 const t0 = Date.now();
 r = await chamar({ tipo: 'extrato', arquivos: arq });
 assert.equal(r.code, 503); assert.equal(r.body.tempo, true); assert.ok(Date.now() - t0 < 7000);
+
+// v1.6.12.3: raciocínio baixo por família de modelo
+const { ajustePensar } = await import('../api/ler-pdf.js');
+assert.deepEqual(ajustePensar('gemini-3.6-flash'), { thinkingLevel: 'low' });
+assert.deepEqual(ajustePensar('gemini-2.5-flash'), { thinkingBudget: 0 });
+assert.deepEqual(ajustePensar('gemini-flash-lite-latest'), { thinkingBudget: 0 });
 console.log('ler-pdf: ok');

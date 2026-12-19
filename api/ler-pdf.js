@@ -88,49 +88,82 @@ async function usuarioLogado(req) {
   return r.ok;
 }
 
+// v1.6.12.3: o Gemini passou a "pensar" demais e a leitura estourava o tempo sem tentar os modelos reserva.
+// Agora: raciocínio baixo (como o bot desde a v1.6.9.1), prazo próprio para cada modelo (se um travar, o próximo
+// ainda tem tempo), cota esgotada (429) pula direto para o próximo e o Flash-Lite fica sempre no fim como reserva.
+const RESERVA = 'gemini-flash-lite-latest';
+const PRAZO_POR_MODELO = Number(process.env.LER_PDF_PRAZO_MODELO) || 25_000; // cada modelo que não é o último (env só para testes)
+const SOBRA_RESERVA = 10_000;      // tempo guardado para os modelos seguintes
+const pausa = new Map();           // modelo → até quando vai para o fim da fila (travou ou cota acabou)
+
+/** Ajuste de raciocínio por família: 2.5 e Lite aceitam thinkingBudget 0; os 3.x aceitam thinkingLevel 'low'. */
+export function ajustePensar(modelo) {
+  return /lite|2\.5/.test(modelo) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
+}
+
 async function chamarGemini(prompt, arquivos, apiKey) {
   const inicio = Date.now();
   const TEMPO_MAX = tempoMax();
-  const modelos = (process.env.GEMINI_MODELS || MODELOS_PADRAO).split(',').map((m) => m.trim()).filter(Boolean);
-  const body = JSON.stringify({
-    contents: [{ parts: [...arquivos.map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } })), { text: prompt }] }],
-    generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: SCHEMA },
-  });
-  let ultimoErro = '';
-  for (const modelo of modelos) {
-    for (let tentativa = 1; tentativa <= 3; tentativa++) {
+  const modelos = (process.env.GEMINI_MODELS_PDF || process.env.GEMINI_MODELS || MODELOS_PADRAO).split(',').map((m) => m.trim()).filter(Boolean);
+  if (!modelos.includes(RESERVA) && !process.env.LER_PDF_SEM_RESERVA) modelos.push(RESERVA);
+  // quem travou há pouco vai para o fim: na nova tentativa do app, começa pelo modelo que está respondendo
+  const lista = [...modelos.filter((m) => !(pausa.get(m) > inicio)), ...modelos.filter((m) => pausa.get(m) > inicio)];
+  modelos.splice(0, modelos.length, ...lista);
+  const contents = [{ parts: [...arquivos.map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } })), { text: prompt }] }];
+  const gc = { temperature: 0, responseMimeType: 'application/json', responseSchema: SCHEMA };
+  const corpoDe = (modelo, pensar) => JSON.stringify({ contents, generationConfig: pensar ? { ...gc, thinkingConfig: ajustePensar(modelo) } : gc });
+  let ultimoErro = '', demorou = 0, outros = 0;
+  for (let i = 0; i < modelos.length; i++) {
+    const modelo = modelos[i];
+    const ultimo = i === modelos.length - 1;
+    let pensar = true;
+    for (let tentativa = 1; tentativa <= 2; tentativa++) {
       const resta = TEMPO_MAX - (Date.now() - inicio);
-      if (resta < 5000) { const e = new Error('A leitura demorou demais. O app vai tentar esta parte de novo.'); e.status = 503; e.tempo = true; throw e; }
+      if (resta < 5000) break;
+      const prazo = ultimo ? resta : Math.min(PRAZO_POR_MODELO, resta - SOBRA_RESERVA);
+      if (prazo < 5000) break;
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), resta);
+      const timer = setTimeout(() => ctl.abort(), prazo);
+      const t0 = Date.now();
       let r;
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body, signal: ctl.signal,
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: corpoDe(modelo, pensar), signal: ctl.signal,
         });
       } catch (err) {
         clearTimeout(timer);
-        if (err?.name === 'AbortError') { const e = new Error('A leitura demorou demais. O app vai tentar esta parte de novo.'); e.status = 503; e.tempo = true; throw e; }
-        ultimoErro = `${modelo}: ${err?.message || err}`;
-        continue;
+        const tempo = err?.name === 'AbortError' || err?.name === 'TimeoutError';
+        ultimoErro = `${modelo}: ${tempo ? `demorou mais de ${Math.round(prazo / 1000)} s` : (err?.message || err)}`;
+        console.warn('ler-pdf', ultimoErro);
+        if (tempo) { demorou++; pausa.set(modelo, Date.now() + 5 * 60 * 1000); } else outros++;
+        break; // próximo modelo
       }
-      clearTimeout(timer);
       if (r.ok) {
-        const j = await r.json();
-        const texto = (j?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || '').join('').replace(/```[a-z]*\n?/gi, '').trim();
+        let j = {};
+        try { j = await r.json(); } catch { /* corpo cortado */ }
+        clearTimeout(timer);
+        const texto = (j?.candidates?.[0]?.content?.parts || []).filter((p) => !p?.thought).map((p) => p?.text || '').join('').replace(/```[a-z]*\n?/gi, '').trim();
         if (texto) {
-          try { return { json: JSON.parse(texto), modelo }; } catch { ultimoErro = `${modelo}: resposta em formato inválido`; continue; }
+          try { const json = JSON.parse(texto); pausa.delete(modelo); console.log('ler-pdf ok', modelo, `${Date.now() - t0} ms`); return { json, modelo }; }
+          catch { ultimoErro = `${modelo}: resposta em formato inválido`; outros++; break; }
         }
         ultimoErro = `${modelo}: resposta vazia (${j?.candidates?.[0]?.finishReason || j?.promptFeedback?.blockReason || 'sem motivo'})`;
-        continue;
+        outros++;
+        break;
       }
+      clearTimeout(timer);
       const txt = (await r.text()).slice(0, 300);
       ultimoErro = `${modelo} HTTP ${r.status}: ${txt}`;
+      console.warn('ler-pdf', ultimoErro);
       if (r.status === 401 || r.status === 403) { const e = new Error('A chave do Gemini foi recusada. Confira GEMINI_API_KEY na Vercel.'); e.status = 502; throw e; }
-      if (r.status === 404 || r.status === 400) break; // modelo indisponível: próximo da lista
-      await esperar(Math.min(r.status === 429 || r.status === 503 ? 4000 * tentativa : 1500, Math.max(0, TEMPO_MAX - (Date.now() - inicio) - 5000)));
+      if (r.status === 400 && pensar && /think/i.test(txt)) { pensar = false; continue; } // modelo não aceita o ajuste: repete sem ele
+      outros++;
+      if (r.status === 429) pausa.set(modelo, Date.now() + 15 * 60 * 1000);
+      if (r.status >= 500 && tentativa === 1) { await esperar(Math.min(1500, Math.max(0, TEMPO_MAX - (Date.now() - inicio) - 5000))); continue; }
+      break; // 404/400 (modelo indisponível) ou 429 (cota): próximo modelo
     }
   }
+  if (demorou && !outros) { const e = new Error('A leitura demorou demais. O app vai tentar esta parte de novo.'); e.status = 503; e.tempo = true; throw e; }
   const e = new Error('O Gemini não conseguiu ler o arquivo agora. Tente de novo em alguns minutos. Detalhe: ' + ultimoErro);
   e.status = 502;
   throw e;

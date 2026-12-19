@@ -1,6 +1,15 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.3', data: '2026-12-18', titulo: 'Leitura de faturas em PDF volta a funcionar de primeira',
+    novidades: [],
+    correcoes: [
+      '📄 A leitura de fatura/extrato pela IA estava parando em “A leitura demorou demais”: o modelo principal do Google passou a “pensar” demais e gastava todo o tempo, sem chance para os modelos reserva. Agora a IA lê com raciocínio baixo (como o bot já fazia), cada modelo tem um prazo próprio — se um travar, o seguinte lê o arquivo — e o Flash-Lite fica sempre como última reserva.',
+      'Na nova tentativa, o app começa pelo modelo que está respondendo, em vez de repetir o que travou. Se a cota grátis de um modelo acabar, ele pula direto para o próximo.',
+      'Nenhum dado já gravado foi alterado.',
+    ],
+  },
+  {
     versao: '1.6.12.2', data: '2026-12-11', titulo: 'Tela ao vivo, alerta de cheque especial e manual novo',
     novidades: [
       '🔄 Atualização ao vivo: lançou pelo Telegram, pelo Drive ou em outro aparelho? A tela se atualiza sozinha em poucos segundos, sem apertar ⟳. Ela espera você fechar a janela aberta ou terminar de digitar, e não se atualiza à toa com as mudanças feitas neste próprio aparelho.',
