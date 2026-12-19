@@ -76,7 +76,7 @@ export function render(el) {
 
     <section class="kpis">
       <div class="kpi kpi-rec clicavel" data-ir-lanc="tipo=entrada" role="link" tabindex="0" title="Ver os ganhos do período"><small>Ganhos</small><b>${brl(r.receitas)}</b><span>${seloVar(variacao(r.receitas, rAnt.receitas))} vs. período anterior</span></div>
-      <div class="kpi kpi-desp clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver os gastos do período"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${seloVar(variacao(r.despesas, rAnt.despesas), { inverso: true })} ${limiteTotal ? `· limite ${brl(limiteTotal)}` : 'vs. período anterior'}</span></div>
+      <div class="kpi kpi-desp clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver os gastos do período"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${seloVar(variacao(r.despesas, rAnt.despesas), { inverso: true })} ${limiteTotal ? `· limite ${brl(limiteTotal)}` : 'vs. período anterior'}${r.estornos ? ` · ↩️ ${brl(r.estornos)} de estornos já descontados` : ''}</span></div>
       <div class="kpi kpi-saldo clicavel" data-ir-lanc="periodo=1" role="link" tabindex="0" title="Ver ganhos e gastos do período"><small>Saldo do período</small><b class="${r.saldo >= 0 ? 'pos' : 'neg'}">${brl(r.saldo)}</b><span>${r.receitas ? `guardou ${pct(Math.max(0, r.saldo) / r.receitas)} dos ganhos` : '—'}</span></div>
       <a class="kpi kpi-contas clicavel" href="#/contas" title="Ver o saldo de cada conta"><small>Saldo nas contas hoje</small><b class="${saldoHoje >= 0 ? '' : 'neg'}">${brl(saldoHoje)}</b><span>${contas.length - S.contas.filter((c) => c.ativo && c.fora_patrimonio).length} conta(s)${beneficiosHoje ? ` · 🍽️ + ${brl(beneficiosHoje)} em benefícios` : ''}</span></a>
     </section>

@@ -1,6 +1,15 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.10', data: '2026-12-19', titulo: 'Estornos descontam dos gastos',
+    novidades: [
+      '↩️ Receitas na categoria “Estornos” (compra cancelada, reembolso, parte que outra pessoa pagou) não contam mais como ganho: elas descontam dos Gastos do mês. O saldo não muda. Ex.: dezembro/2026 — o Airbnb cancelado (R$ 2.672,20) aparecia nos Gastos e o estorno nos Ganhos; agora os dois se anulam.',
+      'Vale em todo o app: Painel, Dashboards (inclusive Painel anual e tabelas de categoria, onde “Estornos” aparece com valor negativo), Calendário, relatório do mês e análise da IA. O cartão Gastos mostra quanto de estorno já foi descontado.',
+      'Em Lançamentos, o filtro “Despesas” mostra também os estornos (em verde) e o total já vem líquido; o filtro “Receitas” não mostra estornos. Assim o total da lista bate com os cartões do Painel.',
+    ],
+    correcoes: ['Nenhum lançamento foi alterado — só a forma de somar.'],
+  },
+  {
     versao: '1.6.12.9', data: '2026-12-19', titulo: 'Fatura do Itaú sem o pagamento da fatura anterior',
     novidades: [],
     correcoes: [

@@ -11,7 +11,7 @@ export function calendarioHTML() {
     vis = S.mes ? { ano: S.ano, mes: S.mes } : { ano: S.ano, mes: Number(h.slice(0, 4)) === S.ano ? Number(h.slice(5, 7)) : 1 };
   }
   const { ano, mes } = vis;
-  const dias = porDia(S.lancs, ano, mes);
+  const dias = porDia(S.lancs, ano, mes, S.categorias);
   const total = diasNoMes(ano, mes);
   const inicio = new Date(Date.UTC(ano, mes - 1, 1)).getUTCDay();
   const maxG = Math.max(1, ...[...dias.values()].map((d) => d.gastos));
@@ -62,7 +62,7 @@ export function ligarCalendario(el, rerender) {
 }
 
 function abrirDia(d) {
-  const x = porDia(S.lancs, vis.ano, vis.mes).get(d);
+  const x = porDia(S.lancs, vis.ano, vis.mes, S.categorias).get(d);
   if (!x) return;
   const iso = `${vis.ano}-${String(vis.mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   modal(`Dia ${fmtData(iso)}`, `

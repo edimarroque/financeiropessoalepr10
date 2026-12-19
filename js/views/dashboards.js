@@ -66,7 +66,7 @@ function visao(el, r, rAnt, ini, fim, dias) {
   el.innerHTML = `
     <section class="kpis">
       <div class="kpi kpi-rec clicavel" data-ir-lanc="tipo=entrada" role="link" tabindex="0" title="Ver os ganhos do período"><small>Ganhos</small><b>${brl(r.receitas)}</b><span>${selo(variacao(r.receitas, rAnt.receitas))} antes ${brl(rAnt.receitas)}</span></div>
-      <div class="kpi kpi-desp clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver os gastos do período"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${selo(variacao(r.despesas, rAnt.despesas), { inverso: true })} antes ${brl(rAnt.despesas)}</span></div>
+      <div class="kpi kpi-desp clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver os gastos do período"><small>Gastos</small><b>${brl(r.despesas)}</b><span>${selo(variacao(r.despesas, rAnt.despesas), { inverso: true })} antes ${brl(rAnt.despesas)}${r.estornos ? ` · ↩️ −${brl(r.estornos)} estornos` : ''}</span></div>
       <div class="kpi kpi-saldo clicavel" data-ir-lanc="periodo=1" role="link" tabindex="0" title="Ver ganhos e gastos do período"><small>Taxa de economia</small><b class="${taxa !== null && taxa < 0 ? 'neg' : ''}">${taxa === null ? '—' : pct(taxa)}</b><span>antes ${taxaAnt === null ? '—' : pct(taxaAnt)} · ideal ≥ 20%</span></div>
       <div class="kpi kpi-contas clicavel" data-ir-lanc="tipo=saida" role="link" tabindex="0" title="Ver os gastos do período"><small>Gasto médio por dia</small><b>${brl(mediaDia)}</b><span>${dias} dia(s) no período</span></div>
     </section>
@@ -185,7 +185,7 @@ function ganhos(el, r, rAnt, ini, fim) {
 
 // ---------------- Painel anual (categorias × meses) ----------------
 function anual(el) {
-  const m = matrizAnual(S.lancs, S.ano);
+  const m = matrizAnual(S.lancs, S.ano, S.categorias);
   const tipoCat = tabelaTipo === 'entrada' ? 'receita' : 'despesa';
   const linhas = [...m.entries()].filter(([, v]) => v.tipo === tabelaTipo).map(([id, v]) => ({ cat: categoriaPorId(id), meses: v.meses }));
   // categorias sem movimento também aparecem (como na planilha), agrupadas

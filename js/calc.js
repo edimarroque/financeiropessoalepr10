@@ -133,6 +133,17 @@ export function saldoConta(conta, lancs, ate = null) {
 }
 
 /** Resumo de um mês ('AAAA-MM') pela data de pagamento, como na planilha */
+/**
+ * v1.6.12.10: receita na categoria "Estornos" é devolução de um gasto (compra cancelada, reembolso, parte paga por outra pessoa):
+ * não conta como ganho — desconta dos gastos. O saldo do mês não muda.
+ */
+export const ehCategoriaEstorno = (cat) => !!cat && /^estorno/i.test(String(cat.nome || '').trim());
+export function ehEstorno(l, catPorId) {
+  if (l.tipo !== 'entrada' || !l.categoria_id) return false;
+  const c = catPorId instanceof Map ? catPorId.get(l.categoria_id) : (catPorId || []).find((x) => x.id === l.categoria_id);
+  return ehCategoriaEstorno(c);
+}
+
 export function resumoMes(lancs, categorias, ref) {
   const catPorId = new Map(categorias.map((c) => [c.id, c]));
   const r = {
@@ -143,22 +154,28 @@ export function resumoMes(lancs, categorias, ref) {
   for (const l of lancs) {
     if (mesDe(l.data_pagamento) !== ref) continue;
     if (l.tipo !== 'entrada' && l.tipo !== 'saida') continue;
-    const v = Number(l.valor);
     const cat = catPorId.get(l.categoria_id);
-    const grupo = cat ? cat.grupo : (l.tipo === 'entrada' ? 'Sem categoria (receita)' : 'Sem categoria');
+    const estorno = l.tipo === 'entrada' && ehCategoriaEstorno(cat);
+    const v = estorno ? -Number(l.valor) : Number(l.valor); // estorno entra como gasto negativo
+    const tipo = estorno ? 'saida' : l.tipo;
+    const grupo = estorno ? 'Estornos' : cat ? cat.grupo : (l.tipo === 'entrada' ? 'Sem categoria (receita)' : 'Sem categoria');
     const chave = l.categoria_id || ('sem-' + l.tipo);
-    if (l.tipo === 'entrada') {
+    if (estorno) {
+      r.despesas += v; if (realizado(l)) r.despesasPagas += v;
+      r.estornos = (r.estornos || 0) - v;
+    } else if (l.tipo === 'entrada') {
       r.receitas += v; if (realizado(l)) r.receitasRecebidas += v;
     } else {
       r.despesas += v; if (realizado(l)) r.despesasPagas += v;
     }
-    if (!realizado(l)) { r.pendentesQtd++; r.pendentesValor += v; }
-    const pc = r.porCategoria.get(chave) || { categoria: cat || null, tipo: l.tipo, total: 0, qtd: 0 };
+    if (!realizado(l)) { r.pendentesQtd++; r.pendentesValor += Math.abs(v); }
+    const pc = r.porCategoria.get(chave) || { categoria: cat || null, tipo, total: 0, qtd: 0, estorno };
     pc.total += v; pc.qtd++;
     r.porCategoria.set(chave, pc);
     r.porGrupo.set(grupo, (r.porGrupo.get(grupo) || 0) + v);
   }
   r.saldo = arred(r.receitas - r.despesas);
+  r.estornos = arred(r.estornos || 0);
   for (const k of ['receitas', 'receitasRecebidas', 'despesas', 'despesasPagas', 'pendentesValor']) r[k] = arred(r[k]);
   return r;
 }
@@ -273,37 +290,39 @@ export function diasEntre(ini, fim) {
 export function resumoIntervalo(lancs, categorias, ini, fim) {
   const r = resumoMes(lancs.filter((l) => l.data_pagamento >= ini && l.data_pagamento <= fim)
     .map((l) => ({ ...l, data_pagamento: '0000-00-01' })), categorias, '0000-00');
-  r.aReceber = arred(lancs.filter((l) => l.tipo === 'entrada' && l.situacao === 'pendente' && l.data_pagamento >= ini && l.data_pagamento <= fim).reduce((s, l) => s + Number(l.valor), 0));
+  const cats = new Map(categorias.map((c) => [c.id, c]));
+  r.aReceber = arred(lancs.filter((l) => l.tipo === 'entrada' && !ehEstorno(l, cats) && l.situacao === 'pendente' && l.data_pagamento >= ini && l.data_pagamento <= fim).reduce((s, l) => s + Number(l.valor), 0));
   r.aPagar = arred(lancs.filter((l) => l.tipo === 'saida' && l.situacao === 'pendente' && l.data_pagamento >= ini && l.data_pagamento <= fim).reduce((s, l) => s + Number(l.valor), 0));
   return r;
 }
 
 /** Total por categoria em cada mês do ano: Map(categoria_id|'sem-saida') -> [12 valores] */
-export function matrizAnual(lancs, ano) {
-  const m = new Map();
+export function matrizAnual(lancs, ano, categorias = []) {
+  const m = new Map(), cats = new Map(categorias.map((c) => [c.id, c]));
   for (const l of lancs) {
     if (l.tipo !== 'entrada' && l.tipo !== 'saida') continue;
     const { y, m: mes } = partes(l.data_pagamento);
     if (y !== ano) continue;
+    const est = ehEstorno(l, cats);
     const k = l.categoria_id || ('sem-' + l.tipo);
-    if (!m.has(k)) m.set(k, { tipo: l.tipo, meses: Array(12).fill(0) });
-    m.get(k).meses[mes - 1] += Number(l.valor);
+    if (!m.has(k)) m.set(k, { tipo: est ? 'saida' : l.tipo, meses: Array(12).fill(0) });
+    m.get(k).meses[mes - 1] += est ? -Number(l.valor) : Number(l.valor);
   }
   for (const v of m.values()) v.meses = v.meses.map(arred);
   return m;
 }
 
 /** Soma de despesas e receitas por dia (data da compra/movimento) de um mês */
-export function porDia(lancs, ano, mes) {
+export function porDia(lancs, ano, mes, categorias = []) {
   const pref = `${ano}-${pad(mes)}-`;
-  const dias = new Map();
+  const dias = new Map(), cats = new Map(categorias.map((c) => [c.id, c]));
   for (const l of lancs) {
     if (!l.data_movimento.startsWith(pref)) continue;
     if (l.tipo !== 'entrada' && l.tipo !== 'saida') continue;
     const d = Number(l.data_movimento.slice(8, 10));
     if (!dias.has(d)) dias.set(d, { gastos: 0, ganhos: 0, itens: [] });
     const x = dias.get(d);
-    if (l.tipo === 'saida') x.gastos += Number(l.valor); else x.ganhos += Number(l.valor);
+    if (l.tipo === 'saida') x.gastos += Number(l.valor); else if (ehEstorno(l, cats)) x.gastos -= Number(l.valor); else x.ganhos += Number(l.valor);
     x.itens.push(l);
   }
   for (const x of dias.values()) { x.gastos = arred(x.gastos); x.ganhos = arred(x.ganhos); }

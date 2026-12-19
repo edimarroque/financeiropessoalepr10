@@ -1,7 +1,7 @@
 // Tela: Lançamentos do mês (equivale à aba Movimentações)
 import * as db from '../db.js';
 import { S, recarregarLancamentos, contaPorId, cartaoPorId, categoriaPorId, nomeCategoria } from '../state.js';
-import { fmtData, arred, hoje, aConfirmar } from '../calc.js';
+import { fmtData, arred, hoje, aConfirmar, ehEstorno } from '../calc.js';
 import { textoInvestimento } from '../components/visual.js';
 import { periodoHTML, ligarPeriodo, noPeriodo, rotuloPeriodo } from '../components/periodo.js';
 import { esc, brl, toast, confirmar } from '../ui.js';
@@ -60,7 +60,10 @@ function passaFiltro(l) {
     if (filtros.ate && l.data_movimento > filtros.ate) return false;
   } else if (!noPeriodo(l.data_pagamento)) return false;
   if (filtros.tag && !(l.tags || []).includes(filtros.tag)) return false;
-  if (filtros.tipo && l.tipo !== filtros.tipo) return false;
+  // v1.6.12.10: estorno (receita na categoria Estornos) aparece junto das despesas, não das receitas
+  if (filtros.tipo === 'saida') { if (l.tipo !== 'saida' && !ehEstorno(l, S.categorias)) return false; }
+  else if (filtros.tipo === 'entrada') { if (l.tipo !== 'entrada' || ehEstorno(l, S.categorias)) return false; }
+  else if (filtros.tipo && l.tipo !== filtros.tipo) return false;
   if (filtros.grupo && categoriaPorId(l.categoria_id)?.grupo !== filtros.grupo) return false;
   if (filtros.categoria === SEM_CATEGORIA) { if (l.categoria_id || (l.tipo !== 'entrada' && l.tipo !== 'saida')) return false; }
   else if (filtros.categoria && l.categoria_id !== filtros.categoria) return false;
@@ -82,9 +85,10 @@ export function render(el) {
   const lista = S.lancs.filter(passaFiltro)
     .sort((a, b) => b.data_movimento.localeCompare(a.data_movimento) || (b.created_at || '').localeCompare(a.created_at || ''));
 
-  let ent = 0, sai = 0;
+  let ent = 0, sai = 0, est = 0;
   for (const l of lista) {
-    if (l.tipo === 'entrada') ent += Number(l.valor);
+    if (ehEstorno(l, S.categorias)) { sai -= Number(l.valor); est += Number(l.valor); }
+    else if (l.tipo === 'entrada') ent += Number(l.valor);
     else if (l.tipo === 'saida') sai += Number(l.valor);
   }
 
@@ -141,7 +145,7 @@ export function render(el) {
     ${filtros.lote ? `<div class="aviso">📥 Mostrando só os lançamentos de uma importação (todos os meses). <button class="btn-link" data-limpar>Mostrar todos</button></div>` : ''}
     <div class="resumo-linha">
       <div><small>Receitas</small><b class="pos">${brl(ent)}</b></div>
-      <div><small>Despesas</small><b class="neg">${brl(sai)}</b></div>
+      <div><small>Despesas</small><b class="neg">${brl(arred(sai))}</b>${est ? `<span class="dica">já descontados ${brl(arred(est))} de estornos</span>` : ''}</div>
       <div><small>Saldo</small><b class="${ent - sai >= 0 ? 'pos' : 'neg'}">${brl(arred(ent - sai))}</b></div>
       <div><small>Lançamentos</small><b>${lista.length}</b></div>
     </div>
