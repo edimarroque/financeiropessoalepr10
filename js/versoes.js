@@ -1,6 +1,13 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.9', data: '2026-12-19', titulo: 'Fatura do Itaú sem o pagamento da fatura anterior',
+    novidades: [],
+    correcoes: [
+      '💳 Na fatura do cartão Itaú, a linha “Pagamento via conta” (pagamento da fatura anterior) vinha como receita dentro da fatura, baixando o total e somando nos Ganhos. Agora ela vem desmarcada na prévia, como já acontecia com “Pagamentos Validos Normais” da XP — o pagamento já entra pelo extrato da conta.',
+    ],
+  },
+  {
     versao: '1.6.12.8', data: '2026-12-19', titulo: 'Números que abrem a lista, gráfico arrumado e efeito ao passar o mouse',
     novidades: [
       '👆 Toque num número para ver de onde ele vem: no Painel e nos Dashboards, os cartões Ganhos, Gastos, Saldo do período, Taxa de economia, Gasto médio, Recebido e A receber abrem Lançamentos já filtrado no período (o total da lista bate com o cartão). “Saldo nas contas hoje” abre a tela Contas.',

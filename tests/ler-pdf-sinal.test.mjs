@@ -35,4 +35,11 @@ assert.equal(ext.linhas[0].sinal, 1);
 assert.equal(cartaoNoNomeArquivo('💳 Cartão XP', 'fatura-dezembro-xp-15-12-2026-002.pdf'), true);
 assert.equal(cartaoNoNomeArquivo('💳 Cartão Itau', 'fatura-dezembro-xp-15-12-2026-002.pdf'), false);
 assert.equal(cartaoNoNomeArquivo('Itaú Visa final 7460', 'Fatura_Itau_dez.pdf'), true);
+// v1.6.12.9: fatura Itaú de 15/12/2026 — "Pagamento via conta" (fatura anterior) vem desmarcado
+const itau = converterRespostaIA({ lancamentos: [
+  { data: '2026-11-05', descricao: 'Azul we*RN5690 02/02', valor: -203.9 }, { data: '2026-11-23', descricao: 'Pagamento via conta', valor: 203.91 },
+  { data: '2026-11-15', descricao: 'PAYPAL *MUNNY KUMAR', valor: -94.51 }, { data: '2026-11-24', descricao: 'WL *VUE*MICROSOFT', valor: -307.89 },
+] }, 'cartao');
+assert.equal(itau.linhas.find((l) => /via conta/.test(l.descricao)).ignorarSugerido, true);
+assert.ok(itau.linhas.filter((l) => !/via conta/.test(l.descricao)).every((l) => !l.ignorarSugerido && l.sinal === -1));
 console.log('ler-pdf-sinal ok');

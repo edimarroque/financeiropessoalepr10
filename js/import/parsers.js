@@ -240,7 +240,8 @@ function detectarColunas(itens, largura) {
 }
 
 const RX_ITEM = /^(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\s+(.+?)\s+(-\s*)?(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*,\d{2})(\s*-)?$/;
-const RX_IGNORAR = /(PAGAMENTOS?\s+(EFETUADO|RECEBIDO|DE FATURA|VALIDOS?)|PAGTO\s+FATURA|SALDO\s+ANTERIOR|TOTAL\s+D|LIMITE|ENCARGOS\s+DO\s+PR|JUROS\s+DO\s+PR|PAGAMENTO\s+M[IÍ]NIMO)/i;
+// v1.6.12.9: + "Pagamento via conta" (Itaú) — é o pagamento da fatura anterior, já lançado pelo extrato da conta
+const RX_IGNORAR = /(PAGAMENTOS?\s+(EFETUADOS?|RECEBIDOS?|DE FATURA|VALIDOS?|VIA\s+(CONTA|DEBITO|BOLETO|PIX)|EM\s+CONTA|POR\s+DEBITO)|PAGTO\s+FATURA|SALDO\s+ANTERIOR|TOTAL\s+D|LIMITE|ENCARGOS\s+DO\s+PR|JUROS\s+DO\s+PR|PAGAMENTO\s+M[IÍ]NIMO)/i;
 
 /**
  * Lê itens "dd/mm DESCRIÇÃO [nn/nn] valor" de qualquer fatura.
