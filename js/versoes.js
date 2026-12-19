@@ -1,6 +1,15 @@
 // Histórico de versões (aparece na tela Novidades). A mais nova fica no topo.
 export const VERSOES = [
   {
+    versao: '1.6.12.13', data: '2026-12-19', titulo: '🎨 Títulos em faixa degradê',
+    novidades: [
+      '🎨 Todos os blocos do app ganharam o título numa faixa colorida em degradê (de cima para baixo), separando bem o título do conteúdo. A cor segue o tema escolhido em Personalizar.',
+      '🟪🟧 No Painel, “Distribuição dos gastos” ficou em roxo/rosa e “Cartões — faturas do período” em laranja, para achar cada bloco de relance.',
+      '🧱 Blocos com um pouco mais de espaço e sombra entre si, para ficarem mais destacados do fundo.',
+    ],
+    correcoes: ['Só visual: nenhum dado foi alterado.'],
+  },
+  {
     versao: '1.6.12.12', data: '2026-12-19', titulo: '🧭 Planejamento',
     novidades: [
       '🧭 Patrimônio ganhou a aba “Planejamento”, montada com os dados do app: base do plano (salário médio), quanto investir no mês, reserva de emergência e renda passiva de hoje (proventos dos últimos 12 meses).',

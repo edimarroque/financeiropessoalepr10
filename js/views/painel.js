@@ -124,7 +124,7 @@ export function render(el) {
         ${formasHTML(resumoFormas(S.lancs, { ini, fim, contaPorId, categorias: S.categorias }))}
       </section>
 
-      <section class="cartao-bloco">
+      <section class="cartao-bloco cab-roxo">
         <h2>Distribuição dos gastos</h2>
         <p class="dica">Sobre os ganhos do período. Ideal: 50% essenciais · 30% não essenciais · 20% metas.</p>
         ${GRUPOS_DESPESA.map((g) => {
@@ -136,7 +136,7 @@ export function render(el) {
         ${GRUPOS_RECEITA.map((g) => `<div class="lg-topo clicavel" data-ir-lanc="grupo=${esc(g)}" role="link" tabindex="0" title="Ver os lançamentos deste grupo"><span>${esc(g)}</span><b>${brl(r.porGrupo.get(g) || 0)}</b></div>`).join('')}
       </section>
 
-      <section class="cartao-bloco">
+      <section class="cartao-bloco cab-laranja">
         <h2>Cartões — faturas do período</h2>
         ${faturas.map(({ c, lista, total, aberto, usado }) => `
           <a class="linha-cartao" href="#/cartoes">

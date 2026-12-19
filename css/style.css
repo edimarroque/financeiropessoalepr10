@@ -1025,3 +1025,23 @@ a.kpi.clicavel::before { content: "ver contas →"; }
 .linha4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 @media (max-width: 640px) { .plan-dia { grid-template-columns: 40px 1fr auto; } .plan-status { grid-column: 2 / -1; text-align: left; } .plan-topo { flex-direction: column; align-items: flex-start; } }
 .plan-cl-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; white-space: nowrap; }
+
+/* v1.6.12.13 — título de cada bloco numa faixa em degradê (de cima para baixo) */
+:root { --cab: linear-gradient(180deg, var(--acento) 0%, color-mix(in srgb, var(--acento-2) 60%, var(--acento)) 100%); --cab-texto: #fff; }
+:root[data-tema="escuro"] { --cab: linear-gradient(180deg, color-mix(in srgb, var(--acento) 62%, #000) 0%, color-mix(in srgb, color-mix(in srgb, var(--acento-2) 60%, var(--acento)) 55%, #000) 100%); }
+.cartao-bloco.cab-roxo { --cab: linear-gradient(180deg, #7c3aed 0%, #c026d3 100%); }
+.cartao-bloco.cab-laranja { --cab: linear-gradient(180deg, #ea580c 0%, #b45309 100%); }
+.cartao-bloco > h2:first-child, .cartao-bloco > .cab-lista:first-child {
+  margin: -18px -18px 14px; padding: 13px 18px; background: var(--cab); color: var(--cab-texto);
+  border-radius: calc(var(--raio) - 1px) calc(var(--raio) - 1px) 0 0; font-size: 1.05rem; letter-spacing: -.01em;
+}
+.cartao-bloco > .cab-lista:first-child h2 { color: var(--cab-texto); margin: 0; font-size: 1.05rem; }
+.cartao-bloco > .cab-lista:first-child .btn { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .35); color: #fff; }
+.cartao-bloco > .cab-lista:first-child .btn:hover { background: rgba(255, 255, 255, .26); }
+.cartao-bloco > .cab-lista:first-child .dica { color: rgba(255, 255, 255, .85); }
+.cartao-bloco > h2:first-child + .dica { margin-top: 0; }
+.grade-painel, .grade2 { gap: 18px; }
+.grade2 + .grade2 { margin-top: 18px; }
+.cartao-bloco { box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px rgba(15, 23, 42, .07); }
+:root[data-tema="escuro"] .cartao-bloco { box-shadow: var(--sombra); }
+@media print { .cartao-bloco > h2:first-child, .cartao-bloco > .cab-lista:first-child { background: none; color: #000; border-bottom: 2px solid #ccc; } .cartao-bloco > .cab-lista:first-child h2 { color: #000; } }
